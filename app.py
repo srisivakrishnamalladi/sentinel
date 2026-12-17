@@ -156,9 +156,35 @@ st.markdown(
       --red: #FFA49F;
       --glass-shadow: 0 18px 48px rgba(0, 0, 0, .22);
     }
-    html, body, [class*="css"] {
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display",
-        "Helvetica Neue", sans-serif;
+    /* Native Apple system typography: SF Pro on macOS and iOS. */
+    html, body, .stApp, [data-testid="stAppViewContainer"],
+    [data-testid="stSidebar"],
+    .stMarkdown, .stMarkdown p, .stMarkdown li,
+    .stText, .stCaption, label,
+    input, textarea, select, button,
+    [data-baseweb="input"], [data-baseweb="select"],
+    [data-testid="stMetric"], [data-testid="stAlert"],
+    [data-testid="stExpander"] {
+      font-family: -apple-system, BlinkMacSystemFont,
+        "SF Pro Text", "SF Pro Display", "Helvetica Neue", sans-serif !important;
+      font-synthesis: none;
+      font-kerning: normal;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    /* Keep Streamlit's icon glyphs on their original icon fonts. */
+    [data-testid="stIconMaterial"],
+    .material-icons, .material-symbols-rounded,
+    [data-testid="stSidebar"] [data-testid="stIconMaterial"] {
+      font-family: "Material Symbols Rounded", "Material Icons" !important;
+      -webkit-font-smoothing: auto;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      font-family: -apple-system, BlinkMacSystemFont,
+        "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif !important;
+      letter-spacing: -.035em;
+      font-synthesis: none;
+      -webkit-font-smoothing: antialiased;
     }
     .stApp, [data-testid="stAppViewContainer"] {
       color: var(--text) !important;
