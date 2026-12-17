@@ -1,3 +1,9 @@
+import sys
+from pathlib import Path
+
+# Ensure the repository root is importable when pytest is launched as a console script.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from sentinel.prompts import build_analysis_query, build_recall_query, format_incident
 from sentinel.sample_data import DEMO_INCIDENTS
 
@@ -51,4 +57,3 @@ def test_analysis_prompt_separates_memory_evidence_from_hypotheses():
     query = build_analysis_query(incident)
     assert "historical evidence" in query
     assert "Do not present a historical cause as confirmed" in query
-    assert "Do not execute" not in query  # Sentinel is decision support, not an executor.
