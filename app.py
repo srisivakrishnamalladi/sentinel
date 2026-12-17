@@ -9,6 +9,7 @@ from typing import Any
 import streamlit as st
 from dotenv import load_dotenv
 from hindsight_client import Hindsight
+from ollama import AsyncClient
 
 from sentinel.agent import DEFAULT_MODEL, run_investigation_agent
 from sentinel.prompts import format_incident
@@ -18,8 +19,8 @@ load_dotenv()
 
 BASE_URL = os.getenv("HINDSIGHT_BASE_URL", "https://api.hindsight.ai").strip()
 BANK_ID = os.getenv("HINDSIGHT_BANK_ID", "sentinel").strip()
-GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
-GROQ_MODEL = os.getenv("GROQ_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip()
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
 
 
 def value_of(obj: Any, key: str, default: Any = None) -> Any:
@@ -52,6 +53,21 @@ async def _probe_hindsight(api_key: str, base_url: str, bank_id: str) -> int | N
         return len(items)
     finally:
         await client.aclose()
+
+
+async def _probe_ollama(base_url: str, model: str) -> tuple[bool, list[str]]:
+    client = AsyncClient(host=base_url, timeout=5.0)
+    try:
+        result = await client.list()
+        models = list(value_of(result, "models", []) or [])
+        names = []
+        for item in models:
+            name = value_of(item, "model", None) or value_of(item, "name", None)
+            if name:
+                names.append(str(name))
+        return model in names, names
+    finally:
+        await client.close()
 
 
 async def _retain_demo_incidents(api_key: str, base_url: str, bank_id: str) -> int:
@@ -346,7 +362,21 @@ else:
         connection_error = f"Hindsight connection failed: {exc}"
 
 connected = connection_error is None
-groq_connected = bool(GROQ_API_KEY)
+ollama_ready = False
+ollama_error: str | None = None
+try:
+    ollama_ready, installed_models = run_async(_probe_ollama, OLLAMA_BASE_URL, OLLAMA_MODEL)
+    if not ollama_ready:
+        ollama_error = (
+            f"Ollama is running, but {OLLAMA_MODEL} is not installed. "
+            f"Run: ollama pull {OLLAMA_MODEL}"
+        )
+except Exception as exc:
+    installed_models = []
+    ollama_error = (
+        f"Cannot reach Ollama at {OLLAMA_BASE_URL}. Open the Ollama app and make sure its local "
+        f"service is running. Details: {exc}"
+    )
 
 with st.sidebar:
     st.markdown("## 🛡️ Sentinel")
@@ -356,16 +386,17 @@ with st.sidebar:
     else:
         st.error("Hindsight disconnected")
         st.caption(connection_error)
-    if groq_connected:
-        st.success("Groq reasoning engine configured")
+    if ollama_ready:
+        st.success("Ollama local model ready")
     else:
-        st.warning("Groq API key not configured")
+        st.warning("Ollama model unavailable")
+        st.caption(ollama_error)
     st.divider()
     st.markdown("**Memory bank**")
     st.code(BANK_ID, language=None)
     st.caption(BASE_URL)
     st.markdown("**Reasoning model**")
-    st.code(GROQ_MODEL, language=None)
+    st.code(OLLAMA_MODEL, language=None)
     if memory_total is not None:
         st.metric("Stored memories", memory_total)
     st.divider()
@@ -445,7 +476,7 @@ analysis_tab, resolution_tab, architecture_tab = st.tabs(
 
 with analysis_tab:
     st.markdown("### Open an incident")
-    st.caption("Describe the incident. Sentinel will decide what to retrieve from operational memory, inspect the evidence and build an investigation brief.")
+    st.caption("Describe the incident. The local reasoning model chooses what to retrieve from persistent operational memory, then evaluates the evidence.")
     with st.form("incident_form"):
         top_a, top_b, top_c = st.columns([1.5, 1, 1])
         with top_a:
@@ -485,18 +516,18 @@ with analysis_tab:
                 "recent_changes": recent_changes.strip() or "Not provided",
                 "incident_reference": incident_reference.strip() or "Not provided",
             }
-            if not groq_connected:
-                st.error("Add GROQ_API_KEY to your local .env file to enable Sentinel's reasoning agent.")
+            if not ollama_ready:
+                st.error(ollama_error or "Ollama is not ready. Start Ollama and install the configured model.")
             else:
                 try:
-                    with st.status("Sentinel is investigating with its reasoning model and Hindsight memory…", expanded=True) as status:
+                    with st.status("Sentinel is investigating with its local reasoning model and Hindsight memory…", expanded=True) as status:
                         result = run_async(
                             run_investigation_agent,
                             api_key,
                             BASE_URL,
                             BANK_ID,
-                            GROQ_API_KEY,
-                            GROQ_MODEL,
+                            OLLAMA_BASE_URL,
+                            OLLAMA_MODEL,
                             incident,
                         )
                         status.update(
@@ -515,7 +546,7 @@ with analysis_tab:
     if investigation:
         st.divider()
         st.markdown("### Sentinel investigation")
-        st.caption(f"Reasoning model: {investigation.get('model', GROQ_MODEL)}")
+        st.caption(f"Local reasoning model: {investigation.get('model', OLLAMA_MODEL)}")
 
         trace = investigation.get("trace", [])
         if trace:
@@ -633,7 +664,7 @@ with resolution_tab:
                 st.error(f"Resolution retention failed: {exc}")
 
 with architecture_tab:
-    st.markdown("### How Sentinel uses Hindsight")
+    st.markdown("### How Sentinel combines local reasoning and Hindsight memory")
     st.markdown(
         """
         **Retain** — ingest a postmortem or verified resolution. Hindsight processes the narrative
@@ -654,10 +685,9 @@ with architecture_tab:
         """
     )
     st.code(
-        "Incident report → Groq reasoning agent → chooses memory tools\n"
-        "                         ├→ Hindsight Recall → Retrieved precedents\n"
-        "                         └→ Hindsight Reflect → Synthesis (when useful)\n"
-        "Groq evaluates evidence → incident brief for human responders\n"
+        "Incident report → Local Ollama reasoning agent → selects memory searches\n"
+        "                         └→ Hindsight Recall → Retrieved precedents\n"
+        "Local model compares evidence → incident brief for human responders\n"
         "Verified postmortem ───────→ Hindsight Retain → Operational memory",
         language="text",
     )
