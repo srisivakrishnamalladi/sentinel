@@ -125,7 +125,11 @@ async def _retain_resolution(
 def show_memory_item(memory: Any, index: int) -> None:
     memory_type = value_of(memory, "type", "memory")
     memory_text = value_of(memory, "text", str(memory))
-    with st.expander(f"Memory {index} · {memory_type}", expanded=(index == 1)):
+    memory_id = value_of(memory, "id", None)
+    memory_label = f"Memory {index} · {memory_type}"
+    if memory_id:
+        memory_label += f" · {str(memory_id)[:12]}"
+    with st.expander(memory_label, expanded=(index == 1)):
         st.write(memory_text)
         matched_queries = value_of(memory, "matched_queries", []) or []
         if matched_queries:
@@ -1067,6 +1071,16 @@ with analysis_tab:
                 st.success(
                     f"Recalled {len(memories)} unique memory result(s) across "
                     f"{search_count} search attempt(s)."
+                )
+            if investigation.get("memory_errors", 0) and memory_status != "unavailable":
+                st.warning(
+                    f"{investigation['memory_errors']} memory search attempt(s) failed. "
+                    "Review the agent activity trace before relying on the recalled evidence."
+                )
+            if investigation.get("memory_truncated", 0):
+                st.caption(
+                    f"{investigation['memory_truncated']} additional recalled record(s) were omitted "
+                    "to keep the model context bounded."
                 )
             if memories:
                 for index, memory in enumerate(memories, start=1):
