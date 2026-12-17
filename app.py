@@ -669,29 +669,23 @@ with analysis_tab:
                         repository_inspection_error = None
                         service_mapping = get_service_mapping(incident["service"])
                         if service_mapping:
-                            if not GITHUB_TOKEN:
-                                repository_inspection_error = (
-                                    "This service is mapped, but GITHUB_TOKEN is not configured. "
-                                    "Sentinel will continue with incident details and Hindsight memory only."
+                            try:
+                                status.write(
+                                    f"Inspecting mapped source: {service_mapping['repository']}:"
+                                    f"{service_mapping['component_path']} (read-only)…"
                                 )
-                            else:
-                                try:
-                                    status.write(
-                                        f"Inspecting mapped source: {service_mapping['repository']}:"
-                                        f"{service_mapping['component_path']} (read-only)…"
-                                    )
-                                    repository_inspection = GitHubRepositoryClient(
-                                        GITHUB_TOKEN
-                                    ).build_service_context(service_mapping)
-                                    repository_context = repository_inspection["text"]
-                                    status.write(
-                                        f"Read {len(repository_inspection['files'])} source/project file(s) "
-                                        f"from commit {repository_inspection['commit_sha'][:10]}."
-                                    )
-                                except (GitHubIntegrationError, ValueError) as exc:
-                                    repository_inspection_error = str(exc)
-                                except Exception as exc:
-                                    repository_inspection_error = f"Source inspection failed: {exc}"
+                                repository_inspection = GitHubRepositoryClient(
+                                    GITHUB_TOKEN
+                                ).build_service_context(service_mapping)
+                                repository_context = repository_inspection["text"]
+                                status.write(
+                                    f"Read {len(repository_inspection['files'])} source/project file(s) "
+                                    f"from commit {repository_inspection['commit_sha'][:10]}."
+                                )
+                            except (GitHubIntegrationError, ValueError) as exc:
+                                repository_inspection_error = str(exc)
+                            except Exception as exc:
+                                repository_inspection_error = f"Source inspection failed: {exc}"
 
                         result = run_async(
                             run_investigation_agent,
