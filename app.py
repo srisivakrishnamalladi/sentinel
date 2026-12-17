@@ -15,7 +15,7 @@ from sentinel.agent import DEFAULT_MODEL, run_investigation_agent
 from sentinel.prompts import format_incident
 from sentinel.sample_data import DEMO_INCIDENTS
 from sentinel.integrations.github import GitHubIntegrationError, GitHubRepositoryClient
-from sentinel.software_catalog import get_service_mapping, load_service_mappings, save_service_mapping
+from sentinel.software_catalog import get_product_service_mapping, load_products, save_product, suggest_product_name
 
 load_dotenv()
 
@@ -484,8 +484,7 @@ software_tab, analysis_tab, resolution_tab, architecture_tab = st.tabs(
 with software_tab:
     st.markdown("### Connect a company's software")
     st.caption(
-        "Connect a GitHub repository with read-only access. Sentinel discovers project components, "
-        "then you confirm which repository directory belongs to each service."
+        "Add an application once, then keep all its discovered services grouped under that product."
     )
     if not GITHUB_TOKEN:
         st.info(
@@ -495,7 +494,7 @@ with software_tab:
     repository_input = st.text_input(
         "GitHub repository (owner/repository)",
         placeholder="company/commerce-platform",
-        help="Use the repository that contains the service source code. Private repositories require an authorised token.",
+        help="Connect the repository containing this application. Public repositories need no token.",
     )
     discover_clicked = st.button(
         "Discover repository components",
@@ -521,7 +520,7 @@ with software_tab:
     discovery = st.session_state.get("software_discovery")
     if discovery:
         st.success(
-            f"Connected to {discovery['full_name']} · branch {discovery['default_branch']} · "
+            f"Repository discovered: {discovery['full_name']} · branch {discovery['default_branch']} · "
             f"revision {discovery['commit_sha'][:10]}"
         )
         if discovery.get("description"):
@@ -530,100 +529,144 @@ with software_tab:
             st.warning("GitHub truncated this repository tree response. Component discovery may be incomplete.")
         components = discovery.get("components", [])
         if components:
-            component_labels = [
-                f"{item['path']}  ·  {item['role']}  ·  {', '.join(item['technologies']) or 'stack unknown'}"
-                for item in components
-            ]
-            selected_label = st.selectbox("Discovered project component", component_labels)
-            selected_component = components[component_labels.index(selected_label)]
-            service_name = st.text_input(
-                "Service identifier used in incidents",
-                value=selected_component["suggested_service"],
-                help="Use the same identifier that monitoring alerts will send, for example payment-service.",
+            product_name = st.text_input(
+                "Product / application name",
+                value=suggest_product_name(discovery["full_name"]),
+                help="This is the product users will select before choosing an affected service.",
             )
-            st.caption(
-                f"Role: {selected_component['role']} · Project files: {', '.join(selected_component['manifests'])} · "
-                f"Tests detected: {'Yes' if selected_component['has_tests'] else 'Not detected'}"
+            component_by_path = {item["path"]: item for item in components}
+            selected_paths = st.multiselect(
+                "Services to include in this product",
+                options=list(component_by_path),
+                default=list(component_by_path),
+                format_func=lambda path: (
+                    f"{path} · {component_by_path[path]['role']} · "
+                    f"{', '.join(component_by_path[path]['technologies']) or 'stack unknown'}"
+                ),
+                help="Select the components that belong to this application. You can add more later.",
             )
-            if st.button("Save service-to-code mapping", type="primary"):
+            if selected_paths:
+                st.caption(
+                    f"{len(selected_paths)} component(s) selected. Incident service identifiers will use "
+                    "the discovered component names; you can rename them in the inventory later."
+                )
+            if st.button("Add product to inventory", type="primary", disabled=not selected_paths):
                 try:
-                    save_service_mapping(
-                        {
-                            "service_name": service_name,
-                            "repository": discovery["full_name"],
-                            "default_branch": discovery["default_branch"],
-                            "component_path": selected_component["path"],
-                            "role": selected_component["role"],
-                            "technologies": selected_component["technologies"],
-                            "has_tests": selected_component["has_tests"],
-                        }
+                    selected_services = []
+                    for component_path in selected_paths:
+                        component = component_by_path[component_path]
+                        selected_services.append(
+                            {
+                                "service_name": component["suggested_service"],
+                                "component_path": component["path"],
+                                "role": component["role"],
+                                "technologies": component["technologies"],
+                                "has_tests": component["has_tests"],
+                            }
+                        )
+                    product_id = save_product(
+                        product_name,
+                        discovery["full_name"],
+                        discovery["default_branch"],
+                        selected_services,
                     )
-                    st.success(
-                        f"Mapped {service_name} to {discovery['full_name']}:{selected_component['path']}"
-                    )
+                    st.session_state["software_discovery"] = None
+                    st.success(f"Added {product_name} to the product inventory with {len(selected_services)} service(s).")
+                    st.rerun()
                 except (ValueError, RuntimeError) as exc:
                     st.error(str(exc))
         else:
             st.warning(
-                "No supported project manifests were found. Sentinel has not guessed a service mapping."
+                "No supported project manifests were found. Sentinel has not guessed any service mappings."
             )
 
     st.divider()
-    st.markdown("### Confirmed service catalogue")
+    st.markdown("### Product inventory")
     try:
-        saved_services = load_service_mappings()
+        saved_products = load_products()
     except RuntimeError as exc:
-        saved_services = {}
+        saved_products = {}
         st.error(str(exc))
-    if saved_services:
-        for service_name, mapping in sorted(saved_services.items()):
-            st.markdown(
-                f"**{service_name}** · {mapping['repository']} · {mapping['component_path']}"
-            )
-            st.caption(
-                f"{mapping.get('role', 'application')} · "
-                f"{', '.join(mapping.get('technologies', [])) or 'stack unknown'} · "
-                f"tests {'detected' if mapping.get('has_tests') else 'not detected'}"
-            )
+    if saved_products:
+        st.caption(f"{len(saved_products)} connected product(s)")
+        for product_id, product in sorted(saved_products.items(), key=lambda item: item[1].get("name", "").casefold()):
+            services = product.get("services", {})
+            with st.container(border=True):
+                header_col, meta_col = st.columns([3, 1])
+                with header_col:
+                    st.markdown(f"**{product.get('name', product_id)}**")
+                    st.caption(product.get("repository", "Repository not recorded"))
+                with meta_col:
+                    st.metric("Services", len(services))
+                if services:
+                    for service_name, mapping in sorted(services.items()):
+                        st.markdown(
+                            f"- **{service_name}** · {mapping.get('component_path', 'path unknown')} · "
+                            f"{mapping.get('role', 'application')}"
+                        )
+                else:
+                    st.info("No services have been mapped to this product yet.")
     else:
-        st.info("No services mapped yet. Connect a repository and confirm a component above.")
+        st.info("No products connected yet. Discover a repository and add its application to the inventory.")
 
     st.caption(
-        "Mappings are stored locally in .sentinel/services.json, which is excluded from Git. "
-        "Repository access is read-only. Source inspection does not execute code or tests."
+        "Product inventory and service mappings are stored locally in .sentinel/products.json. "
+        "Older service mappings are automatically grouped under their repository. "
+        "Repository access is read-only; source inspection does not execute code or tests."
     )
     st.info(
-        "Prototype scope: configure one organisation's software environment in this Sentinel workspace. "
-        "Use a separate, isolated workspace and Hindsight bank for another organisation."
+        "During an investigation, select a product first, then choose one of its services. "
+        "Each product keeps its own repository and component mappings."
     )
 
 with analysis_tab:
     st.markdown("### Open an incident")
-    st.caption("Describe the incident. The local reasoning model chooses what to retrieve from persistent operational memory, then evaluates the evidence.")
+    st.caption(
+        "Choose the application first, then the affected service. Sentinel resolves that selection "
+        "to the correct repository component before investigating."
+    )
     try:
-        mapped_service_names = sorted(load_service_mappings().keys())
+        available_products = load_products()
     except RuntimeError as exc:
-        mapped_service_names = []
+        available_products = {}
         st.error(str(exc))
+
+    selected_product_id = None
+    selected_product_name = "Not selected"
+    service_options = []
+    if available_products:
+        product_ids = sorted(
+            available_products,
+            key=lambda product_id: available_products[product_id].get("name", product_id).casefold(),
+        )
+        selected_product_id = st.selectbox(
+            "Product / application",
+            product_ids,
+            format_func=lambda product_id: available_products[product_id].get("name", product_id),
+            key="incident_product",
+        )
+        selected_product = available_products[selected_product_id]
+        selected_product_name = selected_product.get("name", selected_product_id)
+        service_options = sorted((selected_product.get("services") or {}).keys())
+        if service_options:
+            service = st.selectbox(
+                "Affected service",
+                service_options,
+                key=f"incident_service_{selected_product_id}",
+                help="Only services mapped to the selected product are shown.",
+            )
+        else:
+            service = st.text_input("Affected service", key=f"incident_service_manual_{selected_product_id}")
+            st.warning("This product has no mapped services yet. Add components in Software connections.")
+    else:
+        service = st.text_input(
+            "Affected service",
+            value="checkout-api",
+            help="Connect a product in Software connections to enable product and service selection.",
+        )
+
     with st.form("incident_form"):
-        top_a, top_b, top_c = st.columns([1.5, 1, 1])
-        with top_a:
-            if mapped_service_names:
-                service_choice = st.selectbox(
-                    "Affected service",
-                    mapped_service_names + ["Other / unmapped service"],
-                    help="Mapped services resolve to their confirmed repository and component directory.",
-                )
-                if service_choice == "Other / unmapped service":
-                    service = st.text_input("Unmapped service identifier")
-                else:
-                    service = service_choice
-            else:
-                service = st.text_input(
-                    "Affected service",
-                    value="checkout-api",
-                    help="No service mappings exist yet. Connect a repository in Software connections to enable mapped service selection.",
-                )
+        top_b, top_c = st.columns([1, 1])
         with top_b:
             severity = st.selectbox("Severity", ["SEV-1", "SEV-2", "SEV-3", "SEV-4"], index=1)
         with top_c:
@@ -651,8 +694,11 @@ with analysis_tab:
             st.error("Hindsight is not connected.")
         elif not service.strip() or not symptoms.strip():
             st.error("Affected service and symptoms are required.")
+        elif available_products and selected_product_id and not service_options:
+            st.error("Map at least one service to the selected product before investigating.")
         else:
             incident = {
+                "product": selected_product_name,
                 "service": service.strip(),
                 "severity": severity,
                 "symptoms": symptoms.strip(),
@@ -667,7 +713,11 @@ with analysis_tab:
                         repository_context = ""
                         repository_inspection = None
                         repository_inspection_error = None
-                        service_mapping = get_service_mapping(incident["service"])
+                        service_mapping = (
+                            get_product_service_mapping(selected_product_id, incident["service"])
+                            if selected_product_id
+                            else None
+                        )
                         if service_mapping:
                             try:
                                 status.write(
