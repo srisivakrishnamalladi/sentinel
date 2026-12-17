@@ -40,12 +40,12 @@ Requires Python 3.10+ and a Hindsight Cloud API key.
 git clone https://github.com/srisivakrishnamalladi/sentinel.git
 cd sentinel
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Edit `.env` and set `HINDSIGHT_API_KEY` to your key. Do not commit `.env` or paste the key into source code. The default API URL is `https://api.hindsight.ai`; the memory bank defaults to `sentinel-incident-memory`.
+Edit `.env` and set `HINDSIGHT_API_KEY` to your key. Do not commit `.env` or paste the key into source code. The default API URL is `https://api.hindsight.ai`; the default memory bank ID is `sentinel`, matching the bank created in Hindsight Cloud.
 
 Start the app:
 
@@ -55,9 +55,9 @@ streamlit run app.py
 
 ## Demonstration flow
 
-1. Select **Load demo incident history**. Sentinel submits three synthetic postmortems to Hindsight.
+1. Select **Retain demo incident history**. Sentinel submits three synthetic postmortems to Hindsight.
 2. Open **Analyse an incident**. Try service `checkout-api` and symptoms such as: `Checkout requests are returning 502/503. Database connection acquisition is timing out after the latest deployment.`
-3. Select **Analyse with incident memory**. Inspect the actual memories returned by Hindsight Recall, then read the Hindsight Reflect assessment.
+3. Select **Investigate with Hindsight memory**. Inspect the actual memories returned by Hindsight Recall, then read the Hindsight Reflect assessment.
 4. Open **Record a resolution**. Enter the verified root cause and fix. Sentinel retains the resolution in the same Hindsight bank.
 5. Re-run an investigation and show that the newly retained operational knowledge can be retrieved.
 
@@ -67,7 +67,7 @@ streamlit run app.py
 |---|---|---|
 | `HINDSIGHT_API_KEY` | Hindsight Cloud API key | Required |
 | `HINDSIGHT_BASE_URL` | Hindsight API endpoint | `https://api.hindsight.ai` |
-| `HINDSIGHT_BANK_ID` | Dedicated Sentinel memory bank | `sentinel-incident-memory` |
+| `HINDSIGHT_BANK_ID` | Hindsight memory bank ID | `sentinel` |
 
 ## Safety and limitations
 
