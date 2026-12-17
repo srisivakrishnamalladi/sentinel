@@ -166,8 +166,12 @@ st.markdown(
       --fluent-amber: #A66A14;
       --fluent-green: #357A52;
     }
-    html, body, [class*="css"], [data-testid="stAppViewContainer"] {
-      font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif !important;
+    body {
+      font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    /* Let Streamlit's Material icon elements keep their own icon font. */
+    .stMarkdown, .stText, .stCaption, label, input, textarea, button {
+      font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
     }
     .stApp, [data-testid="stAppViewContainer"] {
       background: var(--fluent-canvas) !important;
@@ -180,9 +184,8 @@ st.markdown(
       background: #F0F0F0 !important;
       border-right: 1px solid var(--fluent-border);
     }
-    [data-testid="stSidebar"] * {
+    [data-testid="stSidebar"] {
       color: var(--fluent-text);
-      font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif !important;
     }
     .block-container {
       max-width: 1380px;
