@@ -154,94 +154,177 @@ st.markdown(
     """
     <style>
     :root {
-      --paper: #F4EBDD;
-      --paper-light: #FBF7EE;
-      --paper-deep: #E8E2D2;
-      --ink: #2F3D31;
-      --muted: #6E7565;
-      --moss: #53684B;
-      --sage: #DCE3D2;
-      --rust: #B65335;
-      --rust-deep: #98452F;
-      --ochre: #C99A43;
-      --line: #D7CBB7;
+      --fluent-violet: #6264A7;
+      --fluent-violet-hover: #53558F;
+      --fluent-canvas: #F5F5F5;
+      --fluent-surface: #FFFFFF;
+      --fluent-surface-2: #FAFAFA;
+      --fluent-text: #292929;
+      --fluent-muted: #666666;
+      --fluent-border: #E1E1E1;
+      --fluent-coral: #C04B3E;
+      --fluent-amber: #A66A14;
+      --fluent-green: #357A52;
+    }
+    html, body, [class*="css"], [data-testid="stAppViewContainer"] {
+      font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif !important;
     }
     .stApp, [data-testid="stAppViewContainer"] {
-      background: var(--paper) !important;
-      color: var(--ink) !important;
+      background: var(--fluent-canvas) !important;
+      color: var(--fluent-text) !important;
     }
     [data-testid="stHeader"] {
-      background: rgba(244,235,221,.94) !important;
+      background: rgba(245,245,245,.92) !important;
     }
     [data-testid="stSidebar"] {
-      background: #E5E7D9 !important;
-      border-right: 1px solid #CDD3C2;
+      background: #F0F0F0 !important;
+      border-right: 1px solid var(--fluent-border);
     }
-    [data-testid="stSidebar"] * { color: var(--ink); }
-    .block-container {max-width: 1380px; padding-top: 1.6rem; padding-bottom: 3rem;}
+    [data-testid="stSidebar"] * {
+      color: var(--fluent-text);
+      font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif !important;
+    }
+    .block-container {
+      max-width: 1380px;
+      padding-top: 1.45rem;
+      padding-bottom: 3rem;
+    }
     .hero {
-      padding: 1.65rem 1.8rem 1.55rem;
-      border: 1px solid var(--line);
-      border-left: 9px solid var(--rust);
-      border-radius: 8px 22px 22px 8px;
-      margin-bottom: 1.2rem;
-      background:
-        radial-gradient(circle at 92% 18%, rgba(201,154,67,.19) 0 4px, transparent 5px),
-        linear-gradient(118deg, #FBF7EE 0%, #EEE7D8 100%);
-      box-shadow: 0 8px 24px rgba(66,57,38,.06);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 1.45rem 1.7rem;
+      background: var(--fluent-surface);
+      border: 1px solid var(--fluent-border);
+      border-radius: 12px;
+      margin-bottom: 1.15rem;
+      box-shadow: 0 2px 5px rgba(0,0,0,.035);
     }
+    .hero-copy { min-width: 0; }
     .eyebrow {
-      text-transform: uppercase; letter-spacing: .2em; font-size: .68rem;
-      color: var(--rust) !important; font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .13em;
+      font-size: .69rem;
+      color: var(--fluent-violet) !important;
+      font-weight: 700;
     }
     .hero h1 {
-      margin: .4rem 0 .25rem 0; font-size: 2.65rem; font-weight: 850;
-      color: #304334 !important; letter-spacing: -.035em;
+      margin: .28rem 0 .2rem 0;
+      font-size: 2.15rem;
+      line-height: 1.2;
+      font-weight: 650;
+      letter-spacing: -.025em;
+      color: var(--fluent-text) !important;
     }
-    .hero p {margin: 0; color: #69715F !important; font-size: 1.02rem;}
-    h1, h2, h3, h4, p, label, span, li { color: var(--ink); }
+    .hero p {
+      margin: 0;
+      color: var(--fluent-muted) !important;
+      font-size: .98rem;
+    }
+    .hero-mark {
+      display: flex;
+      flex: 0 0 78px;
+      height: 78px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 18px;
+      color: #FFFFFF;
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(145deg, #7779B8, #56588E);
+      box-shadow: 0 3px 8px rgba(98,100,167,.18);
+    }
     div[data-testid="stMetric"] {
-      border: 1px solid var(--line); border-top: 4px solid var(--moss);
-      border-radius: 13px; padding: 13px 16px;
-      background: var(--paper-light);
-      box-shadow: 0 5px 16px rgba(66,57,38,.045);
+      background: var(--fluent-surface);
+      border: 1px solid var(--fluent-border);
+      border-radius: 10px;
+      padding: 13px 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.025);
     }
-    div[data-testid="stMetric"] label { color: var(--muted) !important; }
-    div[data-testid="stMetric"] [data-testid="stMetricValue"] { color: var(--ink) !important; }
+    div[data-testid="stMetric"] label {
+      color: var(--fluent-muted) !important;
+      font-size: .8rem;
+    }
+    div[data-testid="stMetric"] [data-testid="stMetricValue"] {
+      color: var(--fluent-text) !important;
+      font-weight: 650;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] > div {
+      border-color: var(--fluent-border) !important;
+      border-radius: 12px !important;
+      background: var(--fluent-surface) !important;
+    }
     div[data-baseweb="input"] > div,
     div[data-baseweb="select"] > div,
     div[data-baseweb="textarea"] textarea {
-      background: #FFFDF8 !important;
-      color: var(--ink) !important;
-      border-color: #CFC3AE !important;
-      border-radius: 9px !important;
+      background: #FFFFFF !important;
+      color: var(--fluent-text) !important;
+      border: 1px solid #D1D1D1 !important;
+      border-radius: 6px !important;
+    }
+    div[data-baseweb="input"] > div:focus-within,
+    div[data-baseweb="select"] > div:focus-within,
+    div[data-baseweb="textarea"] textarea:focus {
+      border: 2px solid var(--fluent-violet) !important;
+      box-shadow: none !important;
     }
     div[data-baseweb="input"] input,
-    div[data-baseweb="textarea"] textarea { color: var(--ink) !important; }
-    div.stButton > button {
-      border-radius: 9px; font-weight: 700;
-      border-color: #C8BBA5;
+    div[data-baseweb="textarea"] textarea {
+      color: var(--fluent-text) !important;
+    }
+    div.stButton > button,
+    div.stFormSubmitButton > button {
+      border-radius: 6px !important;
+      min-height: 2.55rem;
+      font-weight: 600 !important;
+      border: 1px solid #D1D1D1 !important;
+      transition: background .12s ease, border-color .12s ease;
     }
     div.stButton > button[kind="primary"],
     div.stFormSubmitButton > button[kind="primary"] {
-      background: var(--rust) !important; color: #FFF9EF !important;
-      border: 1px solid var(--rust-deep) !important;
+      background: var(--fluent-violet) !important;
+      color: #FFFFFF !important;
+      border-color: var(--fluent-violet) !important;
     }
     div.stButton > button[kind="primary"]:hover,
     div.stFormSubmitButton > button[kind="primary"]:hover {
-      background: var(--rust-deep) !important; color: #FFF9EF !important;
+      background: var(--fluent-violet-hover) !important;
+      border-color: var(--fluent-violet-hover) !important;
     }
     div.stButton > button[kind="secondary"] {
-      background: var(--sage) !important; color: #344B36 !important;
+      background: #FFFFFF !important;
+      color: var(--fluent-text) !important;
+    }
+    div.stButton > button[kind="secondary"]:hover {
+      background: #F3F3F3 !important;
+      border-color: #B7B7B7 !important;
+    }
+    div[data-testid="stTabs"] button {
+      font-weight: 600 !important;
+      color: #555555 !important;
     }
     div[data-testid="stTabs"] button[aria-selected="true"] {
-      color: var(--rust) !important;
-      border-bottom-color: var(--rust) !important;
+      color: var(--fluent-violet) !important;
     }
-    hr { border-color: var(--line) !important; }
-    [data-testid="stCaptionContainer"] { color: var(--muted) !important; }
-    .small-stamp {font-family: monospace; font-size: .76rem; letter-spacing: .12em;
-      color: var(--moss); text-transform: uppercase;}
+    div[data-testid="stTabs"] button[aria-selected="true"] p {
+      color: var(--fluent-violet) !important;
+    }
+    [data-testid="stAlert"] {
+      border-radius: 8px !important;
+    }
+    [data-testid="stExpander"] {
+      background: #FFFFFF;
+      border: 1px solid var(--fluent-border);
+      border-radius: 8px;
+    }
+    [data-testid="stCaptionContainer"] p {
+      color: var(--fluent-muted) !important;
+    }
+    h1, h2, h3, h4, p, label, span, li {
+      color: var(--fluent-text);
+    }
+    hr { border-color: var(--fluent-border) !important; }
     </style>
     """,
     unsafe_allow_html=True,
