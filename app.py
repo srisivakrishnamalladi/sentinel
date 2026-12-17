@@ -127,6 +127,9 @@ def show_memory_item(memory: Any, index: int) -> None:
     memory_text = value_of(memory, "text", str(memory))
     with st.expander(f"Memory {index} · {memory_type}", expanded=(index == 1)):
         st.write(memory_text)
+        matched_queries = value_of(memory, "matched_queries", []) or []
+        if matched_queries:
+            st.caption("Retrieved by: " + " · ".join(matched_queries))
 
 
 st.set_page_config(
@@ -1031,26 +1034,44 @@ with analysis_tab:
                     st.markdown(f"**{step}. {item.get('tool', 'Memory operation')}**")
                     if item.get("reason"):
                         st.caption(item["reason"])
-                    st.write(item.get("query", ""))
-                    st.caption(f"Results: {item.get('result_count', 0)}")
+                    if item.get("query"):
+                        st.write(item["query"])
+                    st.caption(
+                        f"Status: {item.get('status', 'completed')} · "
+                        f"Results: {item.get('result_count', 0)} · "
+                        f"New: {item.get('unique_result_count', item.get('result_count', 0))} · "
+                        f"Duplicates: {item.get('duplicate_count', 0)}"
+                    )
+                    if item.get("error"):
+                        st.warning(item["error"])
 
         memories = investigation.get("memories", [])
         answer = investigation.get("answer", "")
         evidence_col, analysis_col = st.columns([0.95, 1.25], gap="large")
         with evidence_col:
             st.markdown("#### Retrieved memory evidence")
+            memory_status = investigation.get("memory_status", "unknown")
+            search_count = investigation.get("memory_search_count", len(trace))
+            successful_searches = investigation.get("memory_successful_searches", 0)
+            if memory_status == "unavailable":
+                st.error(
+                    "Hindsight memory could not be searched successfully. "
+                    "Treat any generated hypotheses as ungrounded until memory connectivity is restored."
+                )
+            elif memory_status == "empty":
+                st.info(
+                    f"Hindsight completed {successful_searches} search(es), but returned no matching memories. "
+                    "This is a knowledge gap, not evidence that no prior incident exists."
+                )
+            elif memory_status == "recalled":
+                st.success(
+                    f"Recalled {len(memories)} unique memory result(s) across "
+                    f"{search_count} search attempt(s)."
+                )
             if memories:
-                unique_memories = []
-                seen = set()
-                for memory in memories:
-                    key = (memory.get("id"), memory.get("text"))
-                    if key not in seen:
-                        seen.add(key)
-                        unique_memories.append(memory)
-                st.success(f"Hindsight Recall returned {len(unique_memories)} unique memory result(s).")
-                for index, memory in enumerate(unique_memories, start=1):
+                for index, memory in enumerate(memories, start=1):
                     show_memory_item(memory, index)
-            else:
+            elif memory_status == "unknown":
                 st.info("No historical memory was returned. Sentinel should treat this as a knowledge gap.")
 
         with analysis_col:
