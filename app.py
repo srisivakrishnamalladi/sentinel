@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from datetime import datetime, timezone
+from typing import Any
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -12,24 +13,30 @@ from sentinel.sample_data import DEMO_INCIDENTS
 
 load_dotenv()
 
-BASE_URL = os.getenv("HINDSIGHT_BASE_URL", "https://api.hindsight.ai")
-BANK_ID = os.getenv("HINDSIGHT_BANK_ID", "sentinel")
+BASE_URL = os.getenv("HINDSIGHT_BASE_URL", "https://api.hindsight.ai").strip()
+BANK_ID = os.getenv("HINDSIGHT_BANK_ID", "sentinel").strip()
+
+
+def value_of(obj: Any, key: str, default: Any = None) -> Any:
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
 
 
 @st.cache_resource(show_spinner=False)
-def hindsight_client(api_key: str, base_url: str) -> Hindsight:
+def connect_hindsight(api_key: str, base_url: str) -> Hindsight:
     return Hindsight(base_url=base_url, api_key=api_key, timeout=60.0)
 
 
 def ensure_bank(client: Hindsight) -> None:
-    """Create the bank if needed; reuse the existing bank when it already exists."""
+    """Ensure the configured bank exists; leave an existing bank intact."""
     try:
         client.create_bank(
             bank_id=BANK_ID,
             name="Sentinel",
             background=(
                 "Operational memory for production incidents: symptoms, affected services, "
-                "dependencies, verified root causes, mitigations and prevention."
+                "dependencies, verified root causes, mitigations, runbooks and prevention."
             ),
             disposition={"skepticism": 4, "literalism": 5},
         )
@@ -39,138 +46,200 @@ def ensure_bank(client: Hindsight) -> None:
             raise
 
 
-def get_client() -> tuple[Hindsight | None, str | None]:
+def initialise() -> tuple[Hindsight | None, str | None]:
     api_key = os.getenv("HINDSIGHT_API_KEY", "").strip()
     if not api_key:
         return None, "HINDSIGHT_API_KEY is missing. Add it to your local .env file."
     try:
-        client = hindsight_client(api_key, BASE_URL)
+        client = connect_hindsight(api_key, BASE_URL)
         ensure_bank(client)
         return client, None
     except Exception as exc:
-        return None, f"Could not connect to Hindsight or open bank '{BANK_ID}': {exc}"
+        return None, f"Hindsight connection failed: {exc}"
+
+
+def memory_count(client: Hindsight) -> int | None:
+    try:
+        result = client.list_memories(bank_id=BANK_ID, limit=100, offset=0)
+        return int(value_of(result, "total", 0))
+    except Exception:
+        return None
+
+
+def show_memory_item(memory: Any, index: int) -> None:
+    memory_type = value_of(memory, "type", "memory")
+    memory_text = value_of(memory, "text", str(memory))
+    with st.expander(f"Memory {index} · {memory_type}", expanded=(index == 1)):
+        st.write(memory_text)
 
 
 st.set_page_config(
-    page_title="Sentinel | Incident Response",
+    page_title="Sentinel | Incident Operations",
     page_icon="🛡️",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 st.markdown(
     """
     <style>
-    .block-container {max-width: 1240px; padding-top: 2rem; padding-bottom: 3rem;}
-    .hero {padding: 1.35rem 1.5rem; border: 1px solid rgba(128,128,128,.28);
-           border-radius: 16px; margin-bottom: 1rem;}
-    .eyebrow {text-transform: uppercase; letter-spacing: .16em; font-size: .72rem;
-              opacity: .7; font-weight: 700;}
-    .hero h1 {margin: .35rem 0 .2rem 0; font-size: 2.4rem;}
-    .hero p {margin: 0; opacity: .78; font-size: 1.02rem;}
+    .block-container {max-width: 1380px; padding-top: 1.6rem; padding-bottom: 3rem;}
+    .hero {padding: 1.45rem 1.65rem; border: 1px solid rgba(148,163,184,.23);
+           border-radius: 18px; margin-bottom: 1.1rem;
+           background: linear-gradient(120deg, rgba(30,64,105,.35), rgba(15,23,42,.15));}
+    .eyebrow {text-transform: uppercase; letter-spacing: .18em; font-size: .70rem;
+              opacity: .72; font-weight: 750;}
+    .hero h1 {margin: .35rem 0 .2rem 0; font-size: 2.5rem; font-weight: 800;}
+    .hero p {margin: 0; opacity: .82; font-size: 1.02rem;}
+    div[data-testid="stMetric"] {border: 1px solid rgba(148,163,184,.19);
+        border-radius: 14px; padding: 13px 16px; background: rgba(148,163,184,.045);}
+    div.stButton > button[kind="primary"] {font-weight: 700;}
+    .small-muted {opacity: .68; font-size: .85rem;}
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-client, connection_error = get_client()
+client, connection_error = initialise()
+count = memory_count(client) if client else None
 
 with st.sidebar:
     st.markdown("## 🛡️ Sentinel")
-    st.caption("Incident response with operational memory")
+    st.caption("Incident operations · Operational memory")
     if client:
         st.success("Hindsight connected")
     else:
         st.error("Hindsight disconnected")
-    st.caption(f"Memory bank: `{BANK_ID}`")
-    st.caption(f"Endpoint: `{BASE_URL}`")
+        st.caption(connection_error or "Check your local configuration.")
     st.divider()
-    st.markdown("**Memory cycle**")
-    st.markdown("1. Retain incident history\n2. Recall relevant precedents\n3. Reflect over evidence\n4. Retain verified resolution")
+    st.markdown("**Memory bank**")
+    st.code(BANK_ID, language=None)
+    st.caption(BASE_URL)
+    if count is not None:
+        st.metric("Stored memories", count)
+    st.divider()
+    st.markdown("**Investigation cycle**")
+    st.markdown(
+        "1. **Retain** verified incident history\n"
+        "2. **Recall** relevant precedents\n"
+        "3. **Reflect** over evidence\n"
+        "4. **Learn** from verified resolutions"
+    )
+    st.divider()
+    st.caption("Decision support only · No automated remediation")
 
 st.markdown(
     """
     <div class="hero">
       <div class="eyebrow">Operational memory · Incident response</div>
       <h1>Sentinel</h1>
-      <p>An incident-response agent that learns from what your systems have already survived.</p>
+      <p>Every incident leaves evidence. Sentinel helps your team put that experience to work.</p>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-if connection_error:
-    st.warning(connection_error)
+if not client:
+    st.error(connection_error or "Unable to connect to Hindsight.")
     st.info(
-        "Create a local .env file from .env.example and add your Hindsight API key. "
-        "Never commit .env or share the key in chat."
+        "Check HINDSIGHT_API_KEY, HINDSIGHT_BASE_URL and HINDSIGHT_BANK_ID in your local .env file. "
+        "Never commit .env or share the API key."
     )
 
-col1, col2, col3 = st.columns(3)
-col1.metric("Memory engine", "Hindsight" if client else "Not connected")
-col2.metric("Memory bank", BANK_ID)
-col3.metric("Operations", "Retain · Recall · Reflect")
+k1, k2, k3 = st.columns(3)
+k1.metric("Memory engine", "Hindsight" if client else "Unavailable")
+k2.metric("Memory bank", BANK_ID)
+k3.metric("Memory records", count if count is not None else "—")
 
 if client:
-    st.markdown("### Give Sentinel some incident history")
-    st.write(
-        "Load three synthetic postmortems into the Hindsight bank. This creates the prior "
-        "experience Sentinel will search during the investigation."
-    )
-    if st.button("Retain demo incident history", type="secondary"):
-        try:
-            progress = st.progress(0, text="Retaining incidents…")
-            for i, incident in enumerate(DEMO_INCIDENTS, start=1):
-                client.retain(
-                    bank_id=BANK_ID,
-                    content=format_incident(incident),
-                    context="Synthetic historical incident postmortem for Sentinel prototype.",
-                    metadata={
-                        "incident_id": incident["incident_id"],
-                        "service": incident["service"],
-                        "severity": incident["severity"],
-                        "status": "resolved",
-                        "source": "sentinel_demo_seed",
-                    },
-                )
-                progress.progress(i / len(DEMO_INCIDENTS), text=f"Retained {i}/{len(DEMO_INCIDENTS)}")
-            progress.empty()
-            st.success("Demo postmortems submitted to Hindsight.")
-        except Exception as exc:
-            st.error(f"Could not retain demo incidents: {exc}")
+    with st.container(border=True):
+        st.markdown("### Initialise Sentinel's incident knowledge")
+        st.write(
+            "Load four fictional postmortems into your Hindsight bank. They cover database "
+            "pool exhaustion, upstream payment rate limiting, cache stampedes and queue poison messages."
+        )
+        already_seeded = st.session_state.get("demo_seeded_this_session", False)
+        seed_col, seed_note = st.columns([1, 2], vertical_alignment="center")
+        with seed_col:
+            seed_clicked = st.button(
+                "Retain demo incident history",
+                type="secondary",
+                disabled=already_seeded,
+                use_container_width=True,
+            )
+        with seed_note:
+            st.caption(
+                "Synthetic data only. Run this once for the demo; repeated retention can create duplicates."
+            )
+        if seed_clicked:
+            try:
+                progress = st.progress(0, text="Retaining incident postmortems in Hindsight…")
+                for index, incident in enumerate(DEMO_INCIDENTS, start=1):
+                    client.retain(
+                        bank_id=BANK_ID,
+                        content=format_incident(incident),
+                        context=(
+                            "Synthetic, resolved production incident postmortem for the Sentinel "
+                            "prototype. Includes verified fictional root cause, resolution, prevention "
+                            "and diagnostic runbook guidance."
+                        ),
+                        metadata={
+                            "incident_id": incident["incident_id"],
+                            "service": incident["service"],
+                            "severity": incident["severity"],
+                            "status": "resolved",
+                            "source": "sentinel_synthetic_demo",
+                        },
+                    )
+                    progress.progress(
+                        index / len(DEMO_INCIDENTS),
+                        text=f"Retained {index} of {len(DEMO_INCIDENTS)} incidents",
+                    )
+                st.session_state["demo_seeded_this_session"] = True
+                progress.empty()
+                st.success("Four synthetic postmortems were submitted to Hindsight.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Incident retention failed: {exc}")
 
-st.divider()
+    st.write("")
 
-analyse_tab, resolve_tab, about_tab = st.tabs(
-    ["🔎 Analyse an incident", "🧠 Record a resolution", "⚙️ How it works"]
+analysis_tab, resolution_tab, architecture_tab = st.tabs(
+    ["🔎 Investigate", "🧠 Record verified resolution", "⚙️ Architecture"]
 )
 
-with analyse_tab:
-    st.markdown("### Describe the active incident")
+with analysis_tab:
+    st.markdown("### Open an incident")
+    st.caption("Describe the current symptoms. Sentinel will search past incidents and build an evidence-led brief.")
     with st.form("incident_form"):
-        c1, c2 = st.columns([2, 1])
-        with c1:
+        top_a, top_b, top_c = st.columns([1.5, 1, 1])
+        with top_a:
             service = st.text_input("Affected service", placeholder="checkout-api")
-        with c2:
+        with top_b:
             severity = st.selectbox("Severity", ["SEV-1", "SEV-2", "SEV-3", "SEV-4"], index=1)
+        with top_c:
+            incident_reference = st.text_input("Incident reference (optional)", placeholder="INC-2026-001")
         symptoms = st.text_area(
             "Symptoms and observed evidence",
-            height=140,
+            height=135,
             placeholder=(
-                "Checkout requests are returning 502/503. Database connection acquisition "
+                "Checkout requests are returning HTTP 502/503. Database connection acquisition "
                 "is timing out shortly after the latest deployment."
             ),
         )
         recent_changes = st.text_input(
             "Recent changes (optional)",
-            placeholder="Deployment 2.8.4 was rolled out 15 minutes ago",
+            placeholder="Release 2.8.4 deployed 15 minutes before the errors began",
         )
         submitted = st.form_submit_button(
-            "Investigate with Hindsight memory", type="primary", use_container_width=True
+            "Investigate with operational memory",
+            type="primary",
+            use_container_width=True,
         )
 
     if submitted:
         if not client:
-            st.error("Connect Hindsight before investigating.")
+            st.error("Hindsight is not connected.")
         elif not service.strip() or not symptoms.strip():
             st.error("Affected service and symptoms are required.")
         else:
@@ -179,128 +248,173 @@ with analyse_tab:
                 "severity": severity,
                 "symptoms": symptoms.strip(),
                 "recent_changes": recent_changes.strip() or "Not provided",
+                "incident_reference": incident_reference.strip() or "Not provided",
             }
             try:
-                with st.spinner("Recalling relevant incident history…"):
+                with st.status("Step 1/2 · Recalling relevant incident history…", expanded=True) as status:
                     recall_result = client.recall(
                         bank_id=BANK_ID,
                         query=build_recall_query(incident),
                         budget="mid",
+                        max_tokens=4096,
                     )
-                memories = list(getattr(recall_result, "results", []) or [])
-                st.session_state["last_incident"] = incident
+                    memories = list(value_of(recall_result, "results", []) or [])
+                    status.update(
+                        label=f"Step 1/2 · Recall complete — {len(memories)} memory result(s)",
+                        state="complete",
+                    )
 
-                with st.spinner("Reflecting over current symptoms and historical evidence…"):
+                with st.status("Step 2/2 · Reflecting over the incident and memory…", expanded=True) as status:
                     reflection = client.reflect(
                         bank_id=BANK_ID,
                         query=build_analysis_query(incident),
                         context=(
-                            f"Current service: {incident['service']}\n"
+                            f"Incident reference: {incident['incident_reference']}\n"
+                            f"Service: {incident['service']}\n"
                             f"Severity: {incident['severity']}\n"
                             f"Symptoms: {incident['symptoms']}\n"
                             f"Recent changes: {incident['recent_changes']}\n"
-                            "Use relevant historical memories as evidence. Separate facts from hypotheses."
+                            "Use historical memories as evidence. Separate what the memories establish "
+                            "from hypotheses that require present-day telemetry."
                         ),
                         budget="mid",
+                        max_tokens=2200,
                     )
+                    status.update(label="Step 2/2 · Reflect complete", state="complete")
 
-                st.markdown("### Sentinel investigation")
-                evidence_col, assessment_col = st.columns([1, 1])
-                with evidence_col:
-                    st.markdown("#### Recalled incident memories")
-                    if memories:
-                        st.success(f"Hindsight returned {len(memories)} memory item(s).")
-                        for i, memory in enumerate(memories, 1):
-                            with st.expander(
-                                f"Memory {i} · {getattr(memory, 'type', 'memory')}",
-                                expanded=(i == 1),
-                            ):
-                                st.write(getattr(memory, "text", str(memory)))
-                    else:
-                        st.info("No relevant prior incidents were recalled.")
-                with assessment_col:
-                    st.markdown("#### Reflect assessment")
-                    st.markdown(getattr(reflection, "text", str(reflection)))
-                    sources = getattr(reflection, "based_on", None)
-                    if sources:
-                        with st.expander("Reflection source references"):
-                            for source in sources:
-                                st.write(str(source))
-
-                st.caption(
-                    "Validate every suggested action against telemetry and approved runbooks. "
-                    "Sentinel does not execute remediation."
-                )
+                st.session_state["last_incident"] = incident
+                st.session_state["last_investigation"] = {
+                    "memories": memories,
+                    "reflection": reflection,
+                }
             except Exception as exc:
                 st.error(f"Investigation failed: {exc}")
 
-with resolve_tab:
-    st.markdown("### Retain a verified postmortem")
-    st.write(
-        "After responders verify the root cause and fix, save the incident to Hindsight. "
-        "Future investigations can retrieve this experience."
-    )
-    last = st.session_state.get("last_incident", {})
-    if last:
-        st.info(f"Last investigated: {last.get('service')} · {last.get('severity')}")
-    with st.form("resolution_form"):
-        resolved_service = st.text_input("Service", value=last.get("service", ""))
-        incident_id = st.text_input(
-            "Incident ID", value=f"INC-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
-        )
-        root_cause = st.text_area("Verified root cause", height=90)
-        resolution = st.text_area("Resolution steps", height=90)
-        prevention = st.text_area("Prevention / follow-up", height=70)
-        save = st.form_submit_button(
-            "Retain resolved incident", type="primary", use_container_width=True
+    investigation = st.session_state.get("last_investigation")
+    if investigation:
+        st.divider()
+        st.markdown("### Investigation brief")
+        memories = investigation["memories"]
+        reflection = investigation["reflection"]
+        evidence_col, analysis_col = st.columns([0.95, 1.25], gap="large")
+        with evidence_col:
+            st.markdown("#### Retrieved memory evidence")
+            if memories:
+                st.success(f"Hindsight Recall returned {len(memories)} relevant result(s).")
+                for index, memory in enumerate(memories, start=1):
+                    show_memory_item(memory, index)
+            else:
+                st.info("Recall returned no matching memory items. Sentinel should treat this as a knowledge gap.")
+        with analysis_col:
+            st.markdown("#### Hindsight Reflect")
+            response_text = value_of(reflection, "text", str(reflection))
+            st.markdown(response_text)
+            based_on = value_of(reflection, "based_on", []) or []
+            mental_models = value_of(reflection, "mental_models", []) or []
+            if based_on:
+                with st.expander(f"Reflect source citations ({len(based_on)})"):
+                    for source in based_on:
+                        st.write(source)
+            if mental_models:
+                with st.expander(f"Mental models used ({len(mental_models)})"):
+                    for model in mental_models:
+                        st.write(value_of(model, "text", str(model)))
+        st.warning(
+            "Human review required. Validate findings against current telemetry and approved runbooks. "
+            "Sentinel does not execute commands or perform remediation."
         )
 
+with resolution_tab:
+    st.markdown("### Add verified operational knowledge")
+    st.caption("Only record a root cause after responders have confirmed it.")
+    last = st.session_state.get("last_incident", {})
+    with st.form("resolution_form"):
+        resolved_service = st.text_input("Affected service", value=last.get("service", ""))
+        incident_id = st.text_input(
+            "Incident ID",
+            value=last.get("incident_reference", "")
+            if last.get("incident_reference", "") != "Not provided"
+            else f"INC-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}",
+        )
+        incident_symptoms = st.text_area(
+            "Observed symptoms",
+            value=last.get("symptoms", ""),
+            height=80,
+        )
+        root_cause = st.text_area("Verified root cause", height=90)
+        resolution = st.text_area("Resolution performed", height=90)
+        validation = st.text_area("How was recovery verified?", height=70)
+        prevention = st.text_area("Prevention / follow-up", height=70)
+        verified = st.checkbox("I confirm this root cause and resolution have been verified by the response team.")
+        save = st.form_submit_button(
+            "Retain verified resolution in Hindsight",
+            type="primary",
+            use_container_width=True,
+        )
     if save:
-        required = (resolved_service, incident_id, root_cause, resolution)
+        required = (resolved_service, incident_id, incident_symptoms, root_cause, resolution, validation)
         if not client:
-            st.error("Connect Hindsight before saving a resolution.")
-        elif not all(value.strip() for value in required):
-            st.error("Service, incident ID, verified root cause and resolution are required.")
+            st.error("Hindsight is not connected.")
+        elif not all(item.strip() for item in required):
+            st.error("Complete the service, incident ID, symptoms, root cause, resolution and verification fields.")
+        elif not verified:
+            st.error("Please confirm that the root cause and resolution are verified before retaining them.")
         else:
-            text = (
-                f"Resolved production incident {incident_id}. Service: {resolved_service}. "
-                f"Verified root cause: {root_cause}. Resolution: {resolution}. "
+            narrative = (
+                f"Resolved production incident {incident_id} affecting {resolved_service}. "
+                f"Symptoms: {incident_symptoms}. Verified root cause: {root_cause}. "
+                f"Resolution performed: {resolution}. Recovery verification: {validation}. "
                 f"Prevention and follow-up: {prevention or 'Not documented'}."
             )
             try:
                 client.retain(
                     bank_id=BANK_ID,
-                    content=text,
-                    context="Verified incident resolution recorded by a responder in Sentinel.",
+                    content=narrative,
+                    context=(
+                        "Human-verified incident postmortem submitted through Sentinel. "
+                        "This is operational experience for future incident investigations."
+                    ),
                     metadata={
                         "incident_id": incident_id,
                         "service": resolved_service,
                         "status": "resolved",
-                        "source": "sentinel_resolution_form",
+                        "source": "sentinel_verified_resolution",
                     },
                 )
-                st.success(f"{incident_id} retained in Hindsight memory.")
+                st.success(f"{incident_id} retained successfully in Hindsight.")
+                st.session_state.pop("last_investigation", None)
+                st.rerun()
             except Exception as exc:
-                st.error(f"Could not retain the resolution: {exc}")
+                st.error(f"Resolution retention failed: {exc}")
 
-with about_tab:
+with architecture_tab:
+    st.markdown("### How Sentinel uses Hindsight")
     st.markdown(
         """
-        **Retain** — store prior incidents and verified postmortems.
+        **Retain** — ingest a postmortem or verified resolution. Hindsight processes the narrative
+        and stores searchable memories in the Sentinel bank.
 
-        **Recall** — retrieve historical incidents relevant to the current symptoms and service.
+        **Recall** — retrieve raw memory items relevant to the new incident. Sentinel displays these
+        results so responders can inspect the historical evidence.
 
-        **Reflect** — reason over the current incident and stored memories, producing a structured
-        assessment while distinguishing evidence from hypotheses.
+        **Reflect** — ask Hindsight to reason over the current incident and the bank's relevant
+        memories. Reflect performs its own memory retrieval and returns a synthesised response with
+        source references.
 
-        **Learn** — after a human verifies the fix, retain the resolution so it can inform future
-        investigations.
+        **Learn** — once the response team verifies a fix, Sentinel retains the resolution so future
+        investigations can use that experience.
         """
     )
+    st.code(
+        "Responder → Sentinel → Hindsight Recall → Retrieved precedents\n"
+        "                         └→ Hindsight Reflect → Evidence-led incident brief\n"
+        "Verified postmortem ───────→ Hindsight Retain → Operational memory",
+        language="text",
+    )
     st.info(
-        "Sentinel is a decision-support prototype. It does not connect to live monitoring, "
-        "ticketing or deployment systems, and it never runs remediation commands."
+        "Prototype boundary: no live monitoring, paging, ticketing or deployment integrations. "
+        "No remediation commands are executed. Demo postmortems are synthetic."
     )
 
 st.divider()
-st.caption("Sentinel prototype · Streamlit + Hindsight · Synthetic incident data")
+st.caption("SENTINEL · Incident response with operational memory · Prototype")
