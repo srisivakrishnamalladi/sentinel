@@ -880,8 +880,9 @@ with resolution_tab:
         elif not verified:
             st.error("Please confirm that the root cause and resolution are verified before retaining them.")
         else:
+            resolved_product = last.get("product", "Not specified")
             narrative = (
-                f"Resolved production incident {incident_id} affecting {resolved_service}. "
+                f"Resolved production incident {incident_id} affecting {resolved_product} / {resolved_service}. "
                 f"Symptoms: {incident_symptoms}. Verified root cause: {root_cause}. "
                 f"Resolution performed: {resolution}. Recovery verification: {validation}. "
                 f"Prevention and follow-up: {prevention or 'Not documented'}."
@@ -895,6 +896,7 @@ with resolution_tab:
                     narrative,
                     {
                         "incident_id": incident_id,
+                        "product": resolved_product,
                         "service": resolved_service,
                         "status": "resolved",
                         "source": "sentinel_verified_resolution",
