@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any
 
@@ -23,47 +25,115 @@ def value_of(obj: Any, key: str, default: Any = None) -> Any:
     return getattr(obj, key, default)
 
 
-@st.cache_resource(show_spinner=False)
-def connect_hindsight(api_key: str, base_url: str) -> Hindsight:
-    return Hindsight(base_url=base_url, api_key=api_key, timeout=60.0)
-
-
-def ensure_bank(client: Hindsight) -> None:
-    """Ensure the configured bank exists; leave an existing bank intact."""
+def run_async(async_function, *args, **kwargs):
+    """Run one SDK coroutine safely from Streamlit's synchronous script thread."""
     try:
-        client.create_bank(
-            bank_id=BANK_ID,
-            name="Sentinel",
-            background=(
-                "Operational memory for production incidents: symptoms, affected services, "
-                "dependencies, verified root causes, mitigations, runbooks and prevention."
-            ),
-            disposition={"skepticism": 4, "literalism": 5},
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(async_function(*args, **kwargs))
+
+    # If the caller already has an event loop, use a separate thread and loop.
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(asyncio.run, async_function(*args, **kwargs))
+        return future.result()
+
+
+async def _probe_hindsight(api_key: str, base_url: str, bank_id: str) -> int | None:
+    client = Hindsight(base_url=base_url, api_key=api_key, timeout=60.0)
+    try:
+        result = await client.alist_memories(bank_id=bank_id, limit=1, offset=0)
+        total = value_of(result, "total", None)
+        if total is not None:
+            return int(total)
+        items = value_of(result, "items", []) or []
+        return len(items)
+    finally:
+        await client.aclose()
+
+
+async def _retain_demo_incidents(api_key: str, base_url: str, bank_id: str) -> int:
+    client = Hindsight(base_url=base_url, api_key=api_key, timeout=90.0)
+    retained = 0
+    try:
+        for incident in DEMO_INCIDENTS:
+            await client.aretain(
+                bank_id=bank_id,
+                content=format_incident(incident),
+                context=(
+                    "Synthetic, resolved production incident postmortem for the Sentinel "
+                    "prototype. Includes verified fictional root cause, resolution, prevention "
+                    "and diagnostic runbook guidance."
+                ),
+                metadata={
+                    "incident_id": incident["incident_id"],
+                    "service": incident["service"],
+                    "severity": incident["severity"],
+                    "status": "resolved",
+                    "source": "sentinel_synthetic_demo",
+                },
+            )
+            retained += 1
+    finally:
+        await client.aclose()
+    return retained
+
+
+async def _investigate_incident(
+    api_key: str,
+    base_url: str,
+    bank_id: str,
+    incident: dict[str, str],
+):
+    client = Hindsight(base_url=base_url, api_key=api_key, timeout=120.0)
+    try:
+        recall_result = await client.arecall(
+            bank_id=bank_id,
+            query=build_recall_query(incident),
+            budget="mid",
+            max_tokens=4096,
         )
-    except Exception as exc:
-        message = str(exc).lower()
-        if not any(token in message for token in ("already exists", "409", "conflict")):
-            raise
+        memories = list(value_of(recall_result, "results", []) or [])
+
+        reflection = await client.areflect(
+            bank_id=bank_id,
+            query=build_analysis_query(incident),
+            context=(
+                f"Incident reference: {incident['incident_reference']}\n"
+                f"Service: {incident['service']}\n"
+                f"Severity: {incident['severity']}\n"
+                f"Symptoms: {incident['symptoms']}\n"
+                f"Recent changes: {incident['recent_changes']}\n"
+                "Use historical memories as evidence. Separate what the memories establish "
+                "from hypotheses that require present-day telemetry."
+            ),
+            budget="mid",
+            max_tokens=2200,
+        )
+        return memories, reflection
+    finally:
+        await client.aclose()
 
 
-def initialise() -> tuple[Hindsight | None, str | None]:
-    api_key = os.getenv("HINDSIGHT_API_KEY", "").strip()
-    if not api_key:
-        return None, "HINDSIGHT_API_KEY is missing. Add it to your local .env file."
+async def _retain_resolution(
+    api_key: str,
+    base_url: str,
+    bank_id: str,
+    narrative: str,
+    metadata: dict[str, str],
+) -> None:
+    client = Hindsight(base_url=base_url, api_key=api_key, timeout=90.0)
     try:
-        client = connect_hindsight(api_key, BASE_URL)
-        ensure_bank(client)
-        return client, None
-    except Exception as exc:
-        return None, f"Hindsight connection failed: {exc}"
-
-
-def memory_count(client: Hindsight) -> int | None:
-    try:
-        result = client.list_memories(bank_id=BANK_ID, limit=100, offset=0)
-        return int(value_of(result, "total", 0))
-    except Exception:
-        return None
+        await client.aretain(
+            bank_id=bank_id,
+            content=narrative,
+            context=(
+                "Human-verified incident postmortem submitted through Sentinel. "
+                "This is operational experience for future incident investigations."
+            ),
+            metadata=metadata,
+        )
+    finally:
+        await client.aclose()
 
 
 def show_memory_item(memory: Any, index: int) -> None:
@@ -94,29 +164,41 @@ st.markdown(
     div[data-testid="stMetric"] {border: 1px solid rgba(148,163,184,.19);
         border-radius: 14px; padding: 13px 16px; background: rgba(148,163,184,.045);}
     div.stButton > button[kind="primary"] {font-weight: 700;}
-    .small-muted {opacity: .68; font-size: .85rem;}
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-client, connection_error = initialise()
-count = memory_count(client) if client else None
+api_key = os.getenv("HINDSIGHT_API_KEY", "").strip()
+connection_error: str | None = None
+memory_total: int | None = None
+
+if not api_key:
+    connection_error = "HINDSIGHT_API_KEY is missing. Add it to your local .env file."
+else:
+    try:
+        # Use an async probe because the SDK's aiohttp operations must execute
+        # inside an active asyncio task. This also verifies the bank and API key.
+        memory_total = run_async(_probe_hindsight, api_key, BASE_URL, BANK_ID)
+    except Exception as exc:
+        connection_error = f"Hindsight connection failed: {exc}"
+
+connected = connection_error is None
 
 with st.sidebar:
     st.markdown("## 🛡️ Sentinel")
     st.caption("Incident operations · Operational memory")
-    if client:
+    if connected:
         st.success("Hindsight connected")
     else:
         st.error("Hindsight disconnected")
-        st.caption(connection_error or "Check your local configuration.")
+        st.caption(connection_error)
     st.divider()
     st.markdown("**Memory bank**")
     st.code(BANK_ID, language=None)
     st.caption(BASE_URL)
-    if count is not None:
-        st.metric("Stored memories", count)
+    if memory_total is not None:
+        st.metric("Stored memories", memory_total)
     st.divider()
     st.markdown("**Investigation cycle**")
     st.markdown(
@@ -139,19 +221,19 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-if not client:
-    st.error(connection_error or "Unable to connect to Hindsight.")
+if not connected:
+    st.error(connection_error)
     st.info(
         "Check HINDSIGHT_API_KEY, HINDSIGHT_BASE_URL and HINDSIGHT_BANK_ID in your local .env file. "
         "Never commit .env or share the API key."
     )
 
 k1, k2, k3 = st.columns(3)
-k1.metric("Memory engine", "Hindsight" if client else "Unavailable")
+k1.metric("Memory engine", "Hindsight" if connected else "Unavailable")
 k2.metric("Memory bank", BANK_ID)
-k3.metric("Memory records", count if count is not None else "—")
+k3.metric("Memory records", memory_total if memory_total is not None else "—")
 
-if client:
+if connected:
     with st.container(border=True):
         st.markdown("### Initialise Sentinel's incident knowledge")
         st.write(
@@ -173,34 +255,18 @@ if client:
             )
         if seed_clicked:
             try:
-                progress = st.progress(0, text="Retaining incident postmortems in Hindsight…")
-                for index, incident in enumerate(DEMO_INCIDENTS, start=1):
-                    client.retain(
-                        bank_id=BANK_ID,
-                        content=format_incident(incident),
-                        context=(
-                            "Synthetic, resolved production incident postmortem for the Sentinel "
-                            "prototype. Includes verified fictional root cause, resolution, prevention "
-                            "and diagnostic runbook guidance."
-                        ),
-                        metadata={
-                            "incident_id": incident["incident_id"],
-                            "service": incident["service"],
-                            "severity": incident["severity"],
-                            "status": "resolved",
-                            "source": "sentinel_synthetic_demo",
-                        },
-                    )
-                    progress.progress(
-                        index / len(DEMO_INCIDENTS),
-                        text=f"Retained {index} of {len(DEMO_INCIDENTS)} incidents",
+                with st.spinner("Retaining incident postmortems in Hindsight…"):
+                    retained = run_async(
+                        _retain_demo_incidents, api_key, BASE_URL, BANK_ID
                     )
                 st.session_state["demo_seeded_this_session"] = True
-                progress.empty()
-                st.success("Four synthetic postmortems were submitted to Hindsight.")
+                st.success(f"{retained} synthetic incident postmortems retained in Hindsight.")
                 st.rerun()
             except Exception as exc:
-                st.error(f"Incident retention failed: {exc}")
+                st.error(
+                    f"Incident retention failed: {exc}. Check the Hindsight bank before retrying "
+                    "to avoid duplicate memories if the request partially completed."
+                )
 
     st.write("")
 
@@ -238,7 +304,7 @@ with analysis_tab:
         )
 
     if submitted:
-        if not client:
+        if not connected:
             st.error("Hindsight is not connected.")
         elif not service.strip() or not symptoms.strip():
             st.error("Affected service and symptoms are required.")
@@ -251,37 +317,14 @@ with analysis_tab:
                 "incident_reference": incident_reference.strip() or "Not provided",
             }
             try:
-                with st.status("Step 1/2 · Recalling relevant incident history…", expanded=True) as status:
-                    recall_result = client.recall(
-                        bank_id=BANK_ID,
-                        query=build_recall_query(incident),
-                        budget="mid",
-                        max_tokens=4096,
+                with st.status("Sentinel is recalling relevant incidents…", expanded=True) as status:
+                    memories, reflection = run_async(
+                        _investigate_incident, api_key, BASE_URL, BANK_ID, incident
                     )
-                    memories = list(value_of(recall_result, "results", []) or [])
                     status.update(
-                        label=f"Step 1/2 · Recall complete — {len(memories)} memory result(s)",
+                        label=f"Investigation complete — {len(memories)} memory result(s) recalled",
                         state="complete",
                     )
-
-                with st.status("Step 2/2 · Reflecting over the incident and memory…", expanded=True) as status:
-                    reflection = client.reflect(
-                        bank_id=BANK_ID,
-                        query=build_analysis_query(incident),
-                        context=(
-                            f"Incident reference: {incident['incident_reference']}\n"
-                            f"Service: {incident['service']}\n"
-                            f"Severity: {incident['severity']}\n"
-                            f"Symptoms: {incident['symptoms']}\n"
-                            f"Recent changes: {incident['recent_changes']}\n"
-                            "Use historical memories as evidence. Separate what the memories establish "
-                            "from hypotheses that require present-day telemetry."
-                        ),
-                        budget="mid",
-                        max_tokens=2200,
-                    )
-                    status.update(label="Step 2/2 · Reflect complete", state="complete")
-
                 st.session_state["last_incident"] = incident
                 st.session_state["last_investigation"] = {
                     "memories": memories,
@@ -353,7 +396,7 @@ with resolution_tab:
         )
     if save:
         required = (resolved_service, incident_id, incident_symptoms, root_cause, resolution, validation)
-        if not client:
+        if not connected:
             st.error("Hindsight is not connected.")
         elif not all(item.strip() for item in required):
             st.error("Complete the service, incident ID, symptoms, root cause, resolution and verification fields.")
@@ -367,14 +410,13 @@ with resolution_tab:
                 f"Prevention and follow-up: {prevention or 'Not documented'}."
             )
             try:
-                client.retain(
-                    bank_id=BANK_ID,
-                    content=narrative,
-                    context=(
-                        "Human-verified incident postmortem submitted through Sentinel. "
-                        "This is operational experience for future incident investigations."
-                    ),
-                    metadata={
+                run_async(
+                    _retain_resolution,
+                    api_key,
+                    BASE_URL,
+                    BANK_ID,
+                    narrative,
+                    {
                         "incident_id": incident_id,
                         "service": resolved_service,
                         "status": "resolved",
