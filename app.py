@@ -397,7 +397,7 @@ with st.sidebar:
     if GITHUB_TOKEN:
         st.success("GitHub read-only integration configured")
     else:
-        st.caption("GitHub source inspection not configured")
+        st.caption("Public GitHub repository inspection available")
     st.divider()
     st.markdown("**Memory bank**")
     st.code(BANK_ID, language=None)
@@ -488,9 +488,9 @@ with software_tab:
         "then you confirm which repository directory belongs to each service."
     )
     if not GITHUB_TOKEN:
-        st.warning(
-            "GitHub access is not configured. Add a fine-grained GitHub token to your local .env file "
-            "with Metadata: read-only and Contents: read-only permissions for the repositories you select."
+        st.info(
+            "Public GitHub repositories can be inspected without a token. "
+            "A read-only token is needed only for private repositories."
         )
     repository_input = st.text_input(
         "GitHub repository (owner/repository)",
@@ -500,7 +500,7 @@ with software_tab:
     discover_clicked = st.button(
         "Discover repository components",
         type="primary",
-        disabled=not GITHUB_TOKEN or not repository_input.strip(),
+        disabled=not repository_input.strip(),
     )
     if discover_clicked:
         try:
