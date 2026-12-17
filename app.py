@@ -467,7 +467,7 @@ with analysis_tab:
             value="Release 2.8.4 deployed 15 minutes before the errors began",
         )
         submitted = st.form_submit_button(
-            "Investigate with operational memory",
+            "Launch Sentinel investigation",
             type="primary",
             use_container_width=True,
         )
@@ -508,8 +508,8 @@ with analysis_tab:
                         )
                     st.session_state["last_incident"] = incident
                     st.session_state["last_investigation"] = result
-            except Exception as exc:
-                st.error(f"Investigation failed: {exc}")
+                except Exception as exc:
+                    st.error(f"Investigation failed: {exc}")
 
     investigation = st.session_state.get("last_investigation")
     if investigation:
@@ -639,15 +639,18 @@ with architecture_tab:
         **Retain** — ingest a postmortem or verified resolution. Hindsight processes the narrative
         and stores searchable memories in the Sentinel bank.
 
-        **Recall** — retrieve raw memory items relevant to the new incident. Sentinel displays these
-        results so responders can inspect the historical evidence.
+        **Reason** — Groq runs Sentinel's reasoning model. It interprets the incident, decides
+        what memory question to ask, inspects tool results and chooses whether another search or
+        synthesis is useful.
 
-        **Reflect** — ask Hindsight to reason over the current incident and the bank's relevant
-        memories. Reflect performs its own memory retrieval and returns a synthesised response with
-        source references.
+        **Recall** — when the agent calls its memory-search tool, Hindsight retrieves historical
+        experience by context and meaning rather than exact service-name matching.
 
-        **Learn** — once the response team verifies a fix, Sentinel retains the resolution so future
-        investigations can use that experience.
+        **Reflect** — when the agent needs deeper synthesis, it can call Hindsight Reflect to compare
+        stored experience and retrieve supporting source references.
+
+        **Learn** — once responders verify a fix, Sentinel retains the resolution so future
+        investigations can use that operational experience.
         """
     )
     st.code(
