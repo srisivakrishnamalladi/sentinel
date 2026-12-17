@@ -221,3 +221,84 @@ def test_agent_caps_total_searches_and_deduplicates_recalled_memories(monkeypatc
     ]
     assert hindsight_clients[0].closed is True
     assert ollama_clients[0].closed is True
+
+
+def test_hindsight_failure_is_reported_as_unavailable_not_empty_memory(monkeypatch):
+    class FakeHindsight:
+        def __init__(self, **kwargs):
+            self.closed = False
+
+        async def arecall(self, **kwargs):
+            raise ConnectionError("Hindsight endpoint is unreachable")
+
+        async def aclose(self):
+            self.closed = True
+
+    class FakeOllama:
+        def __init__(self, **kwargs):
+            self.calls = []
+            self.closed = False
+
+        async def chat(self, **kwargs):
+            self.calls.append(kwargs)
+            if len(self.calls) == 1:
+                return SimpleNamespace(
+                    message=SimpleNamespace(
+                        content="",
+                        tool_calls=[_tool_call("payment service timeout and retry amplification evidence")],
+                    )
+                )
+
+            tool_messages = [
+                item for item in kwargs["messages"]
+                if isinstance(item, dict) and item.get("role") == "tool"
+            ]
+            assert len(tool_messages) == 1
+            tool_result = json.loads(tool_messages[0]["content"])
+            assert "Hindsight memory search failed" in tool_result["error"]
+            assert "Do not imply that memory was searched successfully" in tool_result["note"]
+            return SimpleNamespace(
+                message=SimpleNamespace(
+                    content="Hindsight was unavailable, so this investigation has no historical evidence.",
+                    tool_calls=[],
+                )
+            )
+
+        async def close(self):
+            self.closed = True
+
+    hindsight_clients = []
+    ollama_clients = []
+
+    def make_hindsight(**kwargs):
+        client = FakeHindsight(**kwargs)
+        hindsight_clients.append(client)
+        return client
+
+    def make_ollama(**kwargs):
+        client = FakeOllama(**kwargs)
+        ollama_clients.append(client)
+        return client
+
+    monkeypatch.setattr(agent, "Hindsight", make_hindsight)
+    monkeypatch.setattr(agent, "AsyncClient", make_ollama)
+
+    result = asyncio.run(
+        agent.run_investigation_agent(
+            "test-key",
+            "https://hindsight.example.test",
+            "sentinel-test",
+            "http://localhost:11434",
+            "qwen3:8b",
+            _incident(),
+        )
+    )
+
+    assert result["memory_status"] == "unavailable"
+    assert result["memory_search_count"] == 1
+    assert result["memory_successful_searches"] == 0
+    assert result["memory_errors"] == 1
+    assert result["memories"] == []
+    assert result["trace"][0]["status"] == "error"
+    assert hindsight_clients[0].closed is True
+    assert ollama_clients[0].closed is True
