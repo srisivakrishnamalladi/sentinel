@@ -107,6 +107,7 @@ def _incident_context(incident: dict[str, str]) -> str:
     return "\n".join(
         [
             f"Incident reference: {incident.get('incident_reference', 'Not provided')}",
+            f"Product / application: {incident.get('product', 'Not specified')}",
             f"Service: {incident['service']}",
             f"Severity: {incident['severity']}",
             f"Symptoms and observed evidence: {incident['symptoms']}",
