@@ -67,15 +67,16 @@ class GitHubIntegrationError(RuntimeError):
 
 
 def _request_json(url: str, token: str, timeout: float = 20.0) -> dict[str, Any]:
-    request = Request(
-        url,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "Sentinel-Software-Discovery",
-        },
-    )
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "Sentinel-Software-Discovery",
+    }
+    # Public repositories are readable without authentication. Only attach a
+    # token when one is explicitly configured for private repository access.
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = Request(url, headers=headers)
     try:
         with urlopen(request, timeout=timeout) as response:
             payload = response.read()
@@ -174,10 +175,9 @@ def discover_components(tree_entries: list[dict[str, Any]], repository_name: str
 class GitHubRepositoryClient:
     """GitHub API client restricted to read operations."""
 
-    def __init__(self, token: str):
+    def __init__(self, token: str = ""):
+        # An empty token is valid for public GitHub repositories.
         self.token = (token or "").strip()
-        if not self.token:
-            raise ValueError("GITHUB_TOKEN is required.")
 
     def _get(self, url: str) -> dict[str, Any]:
         return _request_json(url, self.token)
