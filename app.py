@@ -526,6 +526,8 @@ with software_tab:
         )
         if discovery.get("description"):
             st.write(discovery["description"])
+        if discovery.get("tree_truncated"):
+            st.warning("GitHub truncated this repository tree response. Component discovery may be incomplete.")
         components = discovery.get("components", [])
         if components:
             component_labels = [
@@ -590,18 +592,38 @@ with software_tab:
         "Mappings are stored locally in .sentinel/services.json, which is excluded from Git. "
         "Repository access is read-only. Source inspection does not execute code or tests."
     )
+    st.info(
+        "Prototype scope: configure one organisation's software environment in this Sentinel workspace. "
+        "Use a separate, isolated workspace and Hindsight bank for another organisation."
+    )
 
 with analysis_tab:
     st.markdown("### Open an incident")
     st.caption("Describe the incident. The local reasoning model chooses what to retrieve from persistent operational memory, then evaluates the evidence.")
+    try:
+        mapped_service_names = sorted(load_service_mappings().keys())
+    except RuntimeError as exc:
+        mapped_service_names = []
+        st.error(str(exc))
     with st.form("incident_form"):
         top_a, top_b, top_c = st.columns([1.5, 1, 1])
         with top_a:
-            service = st.text_input(
-                "Affected service",
-                value="checkout-api",
-                help="Enter the service identifier configured in Software connections. If mapped, Sentinel can inspect its authorised repository source.",
-            )
+            if mapped_service_names:
+                service_choice = st.selectbox(
+                    "Affected service",
+                    mapped_service_names + ["Other / unmapped service"],
+                    help="Mapped services resolve to their confirmed repository and component directory.",
+                )
+                if service_choice == "Other / unmapped service":
+                    service = st.text_input("Unmapped service identifier")
+                else:
+                    service = service_choice
+            else:
+                service = st.text_input(
+                    "Affected service",
+                    value="checkout-api",
+                    help="No service mappings exist yet. Connect a repository in Software connections to enable mapped service selection.",
+                )
         with top_b:
             severity = st.selectbox("Severity", ["SEV-1", "SEV-2", "SEV-3", "SEV-4"], index=1)
         with top_c:
