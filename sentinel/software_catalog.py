@@ -9,7 +9,6 @@ from typing import Any
 
 DEFAULT_PRODUCTS_PATH = Path(".sentinel") / "products.json"
 DEFAULT_CATALOG_PATH = Path(".sentinel") / "services.json"
-_PRODUCT_NAME = re.compile(r"^[^\\x00-\\x1f]{2,100}$")
 _SERVICE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -107,7 +106,7 @@ def save_product(
 ) -> str:
     """Save a product and its selected service-to-component mappings."""
     display_name = (name or "").strip()
-    if not _PRODUCT_NAME.fullmatch(display_name):
+    if not 2 <= len(display_name) <= 100 or any(ord(char) < 32 for char in display_name):
         raise ValueError("Enter a product name between 2 and 100 characters.")
     repo = (repository or "").strip().strip("/")
     parts = repo.split("/")
