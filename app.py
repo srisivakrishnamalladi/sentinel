@@ -10,13 +10,16 @@ import streamlit as st
 from dotenv import load_dotenv
 from hindsight_client import Hindsight
 
-from sentinel.prompts import build_analysis_query, build_recall_query, format_incident
+from sentinel.agent import DEFAULT_MODEL, run_investigation_agent
+from sentinel.prompts import format_incident
 from sentinel.sample_data import DEMO_INCIDENTS
 
 load_dotenv()
 
 BASE_URL = os.getenv("HINDSIGHT_BASE_URL", "https://api.hindsight.ai").strip()
 BANK_ID = os.getenv("HINDSIGHT_BANK_ID", "sentinel").strip()
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
 
 
 def value_of(obj: Any, key: str, default: Any = None) -> Any:
@@ -76,42 +79,6 @@ async def _retain_demo_incidents(api_key: str, base_url: str, bank_id: str) -> i
     finally:
         await client.aclose()
     return retained
-
-
-async def _investigate_incident(
-    api_key: str,
-    base_url: str,
-    bank_id: str,
-    incident: dict[str, str],
-):
-    client = Hindsight(base_url=base_url, api_key=api_key, timeout=120.0)
-    try:
-        recall_result = await client.arecall(
-            bank_id=bank_id,
-            query=build_recall_query(incident),
-            budget="mid",
-            max_tokens=4096,
-        )
-        memories = list(value_of(recall_result, "results", []) or [])
-
-        reflection = await client.areflect(
-            bank_id=bank_id,
-            query=build_analysis_query(incident),
-            context=(
-                f"Incident reference: {incident['incident_reference']}\n"
-                f"Service: {incident['service']}\n"
-                f"Severity: {incident['severity']}\n"
-                f"Symptoms: {incident['symptoms']}\n"
-                f"Recent changes: {incident['recent_changes']}\n"
-                "Use historical memories as evidence. Separate what the memories establish "
-                "from hypotheses that require present-day telemetry."
-            ),
-            budget="mid",
-            max_tokens=2200,
-        )
-        return memories, reflection
-    finally:
-        await client.aclose()
 
 
 async def _retain_resolution(
@@ -379,19 +346,26 @@ else:
         connection_error = f"Hindsight connection failed: {exc}"
 
 connected = connection_error is None
+groq_connected = bool(GROQ_API_KEY)
 
 with st.sidebar:
     st.markdown("## 🛡️ Sentinel")
     st.caption("Incident operations · Operational memory")
     if connected:
-        st.success("Hindsight connected")
+        st.success("Hindsight memory connected")
     else:
         st.error("Hindsight disconnected")
         st.caption(connection_error)
+    if groq_connected:
+        st.success("Groq reasoning engine configured")
+    else:
+        st.warning("Groq API key not configured")
     st.divider()
     st.markdown("**Memory bank**")
     st.code(BANK_ID, language=None)
     st.caption(BASE_URL)
+    st.markdown("**Reasoning model**")
+    st.code(GROQ_MODEL, language=None)
     if memory_total is not None:
         st.metric("Stored memories", memory_total)
     st.divider()
@@ -471,7 +445,7 @@ analysis_tab, resolution_tab, architecture_tab = st.tabs(
 
 with analysis_tab:
     st.markdown("### Open an incident")
-    st.caption("Describe the current symptoms. Sentinel will search past incidents and build an evidence-led brief.")
+    st.caption("Describe the incident. Sentinel will decide what to retrieve from operational memory, inspect the evidence and build an investigation brief.")
     with st.form("incident_form"):
         top_a, top_b, top_c = st.columns([1.5, 1, 1])
         with top_a:
@@ -511,52 +485,86 @@ with analysis_tab:
                 "recent_changes": recent_changes.strip() or "Not provided",
                 "incident_reference": incident_reference.strip() or "Not provided",
             }
-            try:
-                with st.status("Sentinel is recalling relevant incidents…", expanded=True) as status:
-                    memories, reflection = run_async(
-                        _investigate_incident, api_key, BASE_URL, BANK_ID, incident
-                    )
-                    status.update(
-                        label=f"Investigation complete — {len(memories)} memory result(s) recalled",
-                        state="complete",
-                    )
-                st.session_state["last_incident"] = incident
-                st.session_state["last_investigation"] = {
-                    "memories": memories,
-                    "reflection": reflection,
-                }
+            if not groq_connected:
+                st.error("Add GROQ_API_KEY to your local .env file to enable Sentinel's reasoning agent.")
+            else:
+                try:
+                    with st.status("Sentinel is investigating with its reasoning model and Hindsight memory…", expanded=True) as status:
+                        result = run_async(
+                            run_investigation_agent,
+                            api_key,
+                            BASE_URL,
+                            BANK_ID,
+                            GROQ_API_KEY,
+                            GROQ_MODEL,
+                            incident,
+                        )
+                        status.update(
+                            label=(
+                                f"Investigation complete — {len(result.get('memories', []))} recalled "
+                                f"memory result(s), {len(result.get('trace', []))} agent tool call(s)"
+                            ),
+                            state="complete",
+                        )
+                    st.session_state["last_incident"] = incident
+                    st.session_state["last_investigation"] = result
             except Exception as exc:
                 st.error(f"Investigation failed: {exc}")
 
     investigation = st.session_state.get("last_investigation")
     if investigation:
         st.divider()
-        st.markdown("### Investigation brief")
-        memories = investigation["memories"]
-        reflection = investigation["reflection"]
+        st.markdown("### Sentinel investigation")
+        st.caption(f"Reasoning model: {investigation.get('model', GROQ_MODEL)}")
+
+        trace = investigation.get("trace", [])
+        if trace:
+            with st.expander(f"Agent activity · {len(trace)} tool call(s)", expanded=True):
+                for step, item in enumerate(trace, start=1):
+                    st.markdown(f"**{step}. {item.get('tool', 'Memory operation')}**")
+                    if item.get("reason"):
+                        st.caption(item["reason"])
+                    st.write(item.get("query", ""))
+                    st.caption(f"Results: {item.get('result_count', 0)}")
+
+        memories = investigation.get("memories", [])
+        answer = investigation.get("answer", "")
         evidence_col, analysis_col = st.columns([0.95, 1.25], gap="large")
         with evidence_col:
             st.markdown("#### Retrieved memory evidence")
             if memories:
-                st.success(f"Hindsight Recall returned {len(memories)} relevant result(s).")
-                for index, memory in enumerate(memories, start=1):
+                unique_memories = []
+                seen = set()
+                for memory in memories:
+                    key = (memory.get("id"), memory.get("text"))
+                    if key not in seen:
+                        seen.add(key)
+                        unique_memories.append(memory)
+                st.success(f"Hindsight Recall returned {len(unique_memories)} unique memory result(s).")
+                for index, memory in enumerate(unique_memories, start=1):
                     show_memory_item(memory, index)
             else:
-                st.info("Recall returned no matching memory items. Sentinel should treat this as a knowledge gap.")
+                st.info("No historical memory was returned. Sentinel should treat this as a knowledge gap.")
+
         with analysis_col:
-            st.markdown("#### Hindsight Reflect")
-            response_text = value_of(reflection, "text", str(reflection))
-            st.markdown(response_text)
-            based_on = value_of(reflection, "based_on", []) or []
-            mental_models = value_of(reflection, "mental_models", []) or []
-            if based_on:
-                with st.expander(f"Reflect source citations ({len(based_on)})"):
+            st.markdown("#### AI-generated incident brief")
+            st.markdown(answer)
+
+        reflection = investigation.get("reflection")
+        if reflection:
+            with st.expander("Hindsight Reflect · Memory synthesis and citations"):
+                st.markdown(reflection.get("text", ""))
+                based_on = reflection.get("based_on", [])
+                mental_models = reflection.get("mental_models", [])
+                if based_on:
+                    st.markdown("**Source references**")
                     for source in based_on:
                         st.write(source)
-            if mental_models:
-                with st.expander(f"Mental models used ({len(mental_models)})"):
-                    for model in mental_models:
-                        st.write(value_of(model, "text", str(model)))
+                if mental_models:
+                    st.markdown("**Mental models**")
+                    for mental_model in mental_models:
+                        st.write(value_of(mental_model, "text", str(mental_model)))
+
         st.warning(
             "Human review required. Validate findings against current telemetry and approved runbooks. "
             "Sentinel does not execute commands or perform remediation."
@@ -643,8 +651,10 @@ with architecture_tab:
         """
     )
     st.code(
-        "Responder → Sentinel → Hindsight Recall → Retrieved precedents\n"
-        "                         └→ Hindsight Reflect → Evidence-led incident brief\n"
+        "Incident report → Groq reasoning agent → chooses memory tools\n"
+        "                         ├→ Hindsight Recall → Retrieved precedents\n"
+        "                         └→ Hindsight Reflect → Synthesis (when useful)\n"
+        "Groq evaluates evidence → incident brief for human responders\n"
         "Verified postmortem ───────→ Hindsight Retain → Operational memory",
         language="text",
     )
