@@ -6,34 +6,38 @@ Sentinel is a memory-backed incident-response prototype. It helps responders inv
 
 ## Why memory matters
 
-A conventional incident chatbot starts each investigation without the organisation's accumulated incident experience. Sentinel uses [Hindsight](https://github.com/hindsightai/hindsight) as its long-term operational memory:
+A conventional incident chatbot starts each investigation without the organisation's accumulated incident experience. Sentinel combines Groq as its reasoning engine with [Hindsight](https://github.com/vectorize-io/hindsight) as its persistent operational memory:
 
 - **Retain:** store incident postmortems, verified root causes, resolution steps and runbook guidance.
 - **Recall:** retrieve historical incidents relevant to current symptoms, dependencies and service context.
 - **Reflect:** reason over stored experience and the new incident, distinguishing historical evidence from current hypotheses.
 
-Sentinel shows raw Recall results and Reflect's cited sources so engineers can inspect why a precedent was considered relevant.
+The LLM decides what to ask memory, inspects the results and chooses whether another search or Reflect synthesis is needed. Sentinel exposes those tool calls and retrieved evidence so engineers can inspect how the agent reached its brief.
 
 ## Architecture
 
-```text
+\`\`\`text
 Engineer describes incident
           |
           v
-     Sentinel UI
-          |
-          +---- Hindsight Recall ----> Visible historical evidence
-          |
-          +---- Hindsight Reflect --> Evidence-led incident brief
-          |
-          v
-Engineer verifies the resolution
+   Groq reasoning model <----> Sentinel agent loop
+          |                         |
+          | decides what to ask     +--> Hindsight Recall
+          |                         +--> Hindsight Reflect (when useful)
+          |                                  |
+          +<------ evidence + source context-+
           |
           v
-     Hindsight Retain -----------> Persistent operational memory
-```
+Evidence-led incident brief for human review
+          |
+          v
+Responder verifies the resolution
+          |
+          v
+Hindsight Retain -----------------> Persistent operational memory
+\`\`\`
 
-Reflect performs its own memory retrieval and reasoning. Sentinel also calls Recall separately so responders can inspect the raw retrieved memories alongside the synthesised assessment.
+The LLM controls a bounded tool-use loop: it chooses natural-language memory searches, inspects results, and decides whether another search or Hindsight Reflect is useful. The app enforces a maximum of five tool rounds. Hindsight is the persistent memory layer; Groq is the reasoning layer.
 
 ## Run locally (macOS)
 
@@ -68,10 +72,10 @@ Never commit `.env`, paste the API key into source code, or submit credentials a
 
 ## Demonstration flow
 
-1. Open Sentinel and confirm the sidebar says **Hindsight connected**.
+1. Open Sentinel and confirm the sidebar says **Hindsight memory connected** and **Groq reasoning engine configured**.
 2. Select **Retain demo incident history** once. Sentinel stores four synthetic postmortems in the Hindsight bank.
 3. Open **Investigate**. Use service `checkout-api`, severity `SEV-2`, and symptoms: `Checkout requests are returning HTTP 502/503. Database connection acquisition is timing out shortly after the latest deployment.`
-4. Select **Investigate with operational memory**. Inspect the raw Recall results and the Reflect incident brief.
+4. Select **Launch Sentinel investigation**. Watch the agent activity panel: the model chooses a semantic memory query, reviews the returned precedents and may request further synthesis before writing its brief.
 5. Change the symptoms to mention payment-provider 429 responses and worker saturation. Compare the evidence: the demo history contains a different checkout 503 incident with a different root cause.
 6. Open **Record verified resolution**. Enter a human-confirmed cause, fix and verification evidence. Confirm the verification checkbox and retain the postmortem.
 7. Investigate again to show that the new resolution is available as future operational experience.
@@ -82,9 +86,11 @@ See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the narrated walkthrough.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `HINDSIGHT_API_KEY` | Hindsight Cloud API key | Required |
-| `HINDSIGHT_BASE_URL` | Hindsight API endpoint | `https://api.hindsight.ai` |
-| `HINDSIGHT_BANK_ID` | Hindsight memory bank ID | `sentinel` |\n| `GROQ_API_KEY` | Groq API key for the reasoning model | Required |\n| `GROQ_MODEL` | Groq model ID | `openai/gpt-oss-120b` |
+| \`HINDSIGHT_API_KEY\` | Hindsight Cloud API key | Required |
+| \`HINDSIGHT_BASE_URL\` | Hindsight API endpoint | \`https://api.hindsight.ai\` |
+| \`HINDSIGHT_BANK_ID\` | Hindsight memory bank ID | \`sentinel\` |
+| \`GROQ_API_KEY\` | Groq API key for the reasoning model | Required |
+| \`GROQ_MODEL\` | Groq model ID | \`openai/gpt-oss-120b\` |
 
 ## Tests
 
@@ -106,7 +112,8 @@ python -m pytest -q
 ## Built with
 
 - Python and Streamlit
-- Hindsight Python SDK (`hindsight-client`)
+- Groq Python SDK (`groq`) for LLM reasoning and tool calling
+- Hindsight Python SDK (`hindsight-client`) for persistent operational memory
 
 ## References
 
