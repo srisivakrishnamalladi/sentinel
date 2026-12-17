@@ -40,7 +40,7 @@ Responder verifies the resolution
 Hindsight Retain ------------> Persistent operational memory
 ```
 
-The application uses an 8K context window and a maximum of three memory-tool rounds to balance reasoning quality and local resource use. The default `qwen3.5:4b` model is a quantised model of roughly 4 GB; use the exact model ID shown below.
+The application uses an 8K context window and a maximum of three memory-tool rounds to balance reasoning quality and local resource use. The installed `qwen3:8b` model is a Q4_K_M quantisation of roughly 5.2 GB. Ollama marks the Qwen 3 family as supporting tool calling and thinking; Sentinel uses the tool-calling path for memory search.
 
 ## Run locally (macOS)
 
@@ -50,7 +50,7 @@ Requires Python 3.10+, Ollama for macOS, and a Hindsight Cloud API key.
 2. In Terminal, download the local model:
 
 ```bash
-ollama pull qwen3.5:4b
+ollama pull qwen3:8b
 ```
 
 3. Set up Sentinel:
@@ -65,7 +65,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-4. Open `.env` in a text editor and set `HINDSIGHT_API_KEY` to your Hindsight Cloud key. Keep it private and local; never paste it into source code or commit `.env`. The local Ollama defaults are `OLLAMA_BASE_URL=http://localhost:11434` and `OLLAMA_MODEL=qwen3.5:4b`.
+4. Open `.env` in a text editor and set `HINDSIGHT_API_KEY` to your Hindsight Cloud key. Keep it private and local; never paste it into source code or commit `.env`. The local Ollama defaults are `OLLAMA_BASE_URL=http://localhost:11434` and `OLLAMA_MODEL=qwen3:8b`.
 
 On some macOS Python installations, point Python's TLS stack at the installed certificate bundle before starting the app:
 
@@ -104,7 +104,7 @@ See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the narrated walkthrough.
 | `HINDSIGHT_BASE_URL` | Hindsight API endpoint | `https://api.hindsight.ai` |
 | `HINDSIGHT_BANK_ID` | Hindsight memory bank ID | `sentinel` |
 | `OLLAMA_BASE_URL` | Local Ollama API endpoint | `http://localhost:11434` |
-| `OLLAMA_MODEL` | Local reasoning model | `qwen3.5:4b` |
+| `OLLAMA_MODEL` | Local reasoning model | `qwen3:8b` |
 
 ## Tests
 
