@@ -183,6 +183,27 @@ st.markdown(
     [data-testid="stSidebar"] {
       background: #F0F0F0 !important;
       border-right: 1px solid var(--fluent-border);
+      /* A slower, gentle macOS-like expand/collapse curve. */
+      transition:
+        width 620ms cubic-bezier(.22, 1, .36, 1),
+        min-width 620ms cubic-bezier(.22, 1, .36, 1),
+        max-width 620ms cubic-bezier(.22, 1, .36, 1);
+      will-change: width;
+    }
+    [data-testid="stSidebar"] > div {
+      transition: opacity 260ms ease-out;
+    }
+    [data-testid="stSidebarCollapsedControl"] {
+      transition:
+        opacity 220ms ease-out,
+        transform 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      [data-testid="stSidebar"],
+      [data-testid="stSidebar"] > div,
+      [data-testid="stSidebarCollapsedControl"] {
+        transition: none !important;
+      }
     }
     [data-testid="stSidebar"] {
       color: var(--fluent-text);
