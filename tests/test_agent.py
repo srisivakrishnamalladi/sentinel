@@ -18,7 +18,7 @@ from sentinel.agent import (
 
 
 def test_default_model_and_local_context_are_bounded():
-    assert DEFAULT_MODEL == "qwen3.5:4b"
+    assert DEFAULT_MODEL == "qwen3:8b"
     assert MAX_TOOL_ROUNDS == 3
     assert NUM_CTX == 8192
     assert MAX_MEMORY_RESULTS <= 5
