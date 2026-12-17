@@ -37,7 +37,7 @@ Reflect performs its own memory retrieval and reasoning. Sentinel also calls Rec
 
 ## Run locally (macOS)
 
-Requires Python 3.10+ and a Hindsight Cloud API key.
+Requires Python 3.10+, a Hindsight Cloud API key and a Groq API key. Sentinel uses Groq for agent reasoning and Hindsight for persistent memory.
 
 ```bash
 git clone https://github.com/srisivakrishnamalladi/sentinel.git
@@ -49,7 +49,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Open `.env` in a text editor and set `HINDSIGHT_API_KEY` to your key. The default bank ID is `sentinel`, matching the bank created in Hindsight Cloud.
+Open `.env` in a text editor and set both `HINDSIGHT_API_KEY` and `GROQ_API_KEY`. Keep both keys private and local; never paste them into source code or commit `.env`. The default bank ID is `sentinel`, matching the bank created in Hindsight Cloud. The default reasoning model is `openai/gpt-oss-120b`; you can override it with `GROQ_MODEL`.
 
 On some macOS Python installations, point Python's TLS stack at the installed certificate bundle before starting the app:
 
@@ -84,7 +84,7 @@ See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the narrated walkthrough.
 |---|---|---|
 | `HINDSIGHT_API_KEY` | Hindsight Cloud API key | Required |
 | `HINDSIGHT_BASE_URL` | Hindsight API endpoint | `https://api.hindsight.ai` |
-| `HINDSIGHT_BANK_ID` | Hindsight memory bank ID | `sentinel` |
+| `HINDSIGHT_BANK_ID` | Hindsight memory bank ID | `sentinel` |\n| `GROQ_API_KEY` | Groq API key for the reasoning model | Required |\n| `GROQ_MODEL` | Groq model ID | `openai/gpt-oss-120b` |
 
 ## Tests
 
