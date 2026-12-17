@@ -14,7 +14,7 @@ A conventional incident chatbot starts each investigation without the organisati
 - **Agentic investigation:** the model can request up to three distinct memory searches, inspect the results and decide whether a narrower query is needed.
 - **Verified learning:** responders confirm a root cause and resolution, then Sentinel retains that experience for future investigations.
 
-The LLM controls a bounded tool-use loop. It chooses a natural-language memory query, inspects the records and can ask a second or third, narrower question before producing its brief. Sentinel exposes those tool calls and retrieved evidence so engineers can inspect how the agent reached its conclusions.
+The LLM controls a bounded tool-use loop. It chooses focused natural-language memory queries, inspects the records and can ask narrower follow-up questions before producing its brief. If the model answers before searching, Sentinel performs a mandatory incident-specific initial recall rather than accepting an ungrounded first response. Search attempts are capped across the entire investigation, duplicate memory records are removed, and the UI reports whether memory was recalled, empty, or unavailable. Sentinel exposes the search trace and retrieved evidence so engineers can inspect how the agent reached its conclusions.
 
 ## Architecture
 
