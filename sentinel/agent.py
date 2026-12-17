@@ -264,6 +264,9 @@ async def run_investigation_agent(
             }
         except Exception as exc:
             memory_errors += 1
+            safe_error = (
+                f"{type(exc).__name__}. Check the Hindsight endpoint, API credentials and network connection."
+            )
             trace.append(
                 {
                     "tool": "search_operational_memory",
@@ -274,12 +277,12 @@ async def run_investigation_agent(
                     "duplicate_count": 0,
                     "truncated_count": 0,
                     "status": "error",
-                    "error": f"{type(exc).__name__}: {exc}",
+                    "error": safe_error,
                 }
             )
             return {
                 "query": query,
-                "error": f"Hindsight memory search failed: {type(exc).__name__}: {exc}",
+                "error": f"Hindsight memory search failed: {safe_error}",
                 "note": "No historical evidence was retrieved. Do not imply that memory was searched successfully.",
             }
 
