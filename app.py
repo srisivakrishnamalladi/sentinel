@@ -183,12 +183,22 @@ st.markdown(
     [data-testid="stSidebar"] {
       background: #F0F0F0 !important;
       border-right: 1px solid var(--fluent-border);
-      /* A slower, gentle macOS-like expand/collapse curve. */
+      /* Keep the existing smooth collapse timing. */
       transition:
         width 620ms cubic-bezier(.22, 1, .36, 1),
         min-width 620ms cubic-bezier(.22, 1, .36, 1),
         max-width 620ms cubic-bezier(.22, 1, .36, 1);
       will-change: width;
+    }
+    /* Streamlit slides the sidebar with transform. Ease only the opening
+       state more gently; the collapsed state keeps the original timing. */
+    [data-testid="stSidebar"][data-collapsed="false"] {
+      transition:
+        transform 760ms cubic-bezier(.16, 1, .3, 1),
+        width 620ms cubic-bezier(.22, 1, .36, 1),
+        min-width 620ms cubic-bezier(.22, 1, .36, 1),
+        max-width 620ms cubic-bezier(.22, 1, .36, 1);
+      will-change: transform, width;
     }
     [data-testid="stSidebar"] > div {
       transition: opacity 260ms ease-out;
