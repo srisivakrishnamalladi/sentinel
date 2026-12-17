@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+from time import perf_counter
 from typing import Any
 
 from hindsight_client import Hindsight
@@ -19,6 +20,8 @@ MAX_MEMORY_RESULTS = 5
 MAX_TOTAL_MEMORY_RESULTS = 8
 MAX_MEMORY_TEXT_CHARS = 1200
 NUM_CTX = 8192
+TOOL_CALL_NUM_PREDICT = 384
+FINAL_NUM_PREDICT = 1500
 
 TOOLS = [
     {
@@ -180,6 +183,30 @@ async def run_investigation_agent(
     memory_errors = 0
     repository_context_added = False
     fallback_search_used = False
+    investigation_started = perf_counter()
+    model_call_metrics: list[dict[str, Any]] = []
+
+    async def chat_model(phase: str, **kwargs: Any) -> Any:
+        """Call Qwen3 in direct mode and capture per-call latency/token metrics."""
+        call_started = perf_counter()
+        response = await ollama.chat(think=False, **kwargs)
+        wall_ms = round((perf_counter() - call_started) * 1000, 1)
+
+        def duration_ms(field: str) -> float | None:
+            value = _value(response, field)
+            return round(value / 1_000_000, 1) if isinstance(value, (int, float)) else None
+
+        model_call_metrics.append({
+            "phase": phase,
+            "wall_ms": wall_ms,
+            "model_total_ms": duration_ms("total_duration"),
+            "load_ms": duration_ms("load_duration"),
+            "prompt_eval_ms": duration_ms("prompt_eval_duration"),
+            "generation_ms": duration_ms("eval_duration"),
+            "prompt_tokens": _value(response, "prompt_eval_count"),
+            "generated_tokens": _value(response, "eval_count"),
+        })
+        return response
     context = _incident_context(incident)
     messages: list[Any] = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -208,6 +235,7 @@ async def run_investigation_agent(
 
         seen_queries.add(normalised_query)
         search_attempts += 1
+        recall_started = perf_counter()
         try:
             recall = await hindsight.arecall(
                 bank_id=bank_id,
@@ -215,6 +243,7 @@ async def run_investigation_agent(
                 budget="mid",
                 max_tokens=3072,
             )
+            recall_latency_ms = round((perf_counter() - recall_started) * 1000, 1)
             successful_searches += 1
             found = [
                 _memory_payload(item)
@@ -248,6 +277,7 @@ async def run_investigation_agent(
                     "duplicate_count": duplicate_count,
                     "truncated_count": truncated_count,
                     "status": "success",
+                    "latency_ms": recall_latency_ms,
                 }
             )
             return {
@@ -263,6 +293,7 @@ async def run_investigation_agent(
                 ),
             }
         except Exception as exc:
+            recall_latency_ms = round((perf_counter() - recall_started) * 1000, 1)
             memory_errors += 1
             safe_error = (
                 f"{type(exc).__name__}. Check the Hindsight endpoint, API credentials and network connection."
@@ -277,6 +308,7 @@ async def run_investigation_agent(
                     "duplicate_count": 0,
                     "truncated_count": 0,
                     "status": "error",
+                    "latency_ms": recall_latency_ms,
                     "error": safe_error,
                 }
             )
@@ -291,13 +323,14 @@ async def run_investigation_agent(
         # response, is the authoritative limit.
         for round_number in range(MAX_MEMORY_SEARCHES + 2):
             tools_enabled = search_attempts < MAX_MEMORY_SEARCHES and round_number < MAX_MEMORY_SEARCHES + 1
-            response = await ollama.chat(
+            response = await chat_model(
+                "memory query selection" if tools_enabled else "final incident brief",
                 model=model or DEFAULT_MODEL,
                 messages=messages,
                 tools=TOOLS if tools_enabled else None,
                 options={
                     "num_ctx": NUM_CTX,
-                    "num_predict": 900 if tools_enabled else 2400,
+                    "num_predict": TOOL_CALL_NUM_PREDICT if tools_enabled else FINAL_NUM_PREDICT,
                     "temperature": 0.2,
                 },
                 keep_alive="15m",
@@ -394,13 +427,14 @@ async def run_investigation_agent(
                         ),
                     }
                 )
-                final_response = await ollama.chat(
+                final_response = await chat_model(
+                    "repository evidence synthesis",
                     model=model or DEFAULT_MODEL,
                     messages=messages,
                     tools=None,
                     options={
                         "num_ctx": NUM_CTX,
-                        "num_predict": 2400,
+                        "num_predict": FINAL_NUM_PREDICT,
                         "temperature": 0.2,
                     },
                     keep_alive="15m",
@@ -422,6 +456,12 @@ async def run_investigation_agent(
                 "memory_successful_searches": successful_searches,
                 "memory_errors": memory_errors,
                 "memory_truncated": sum(item["truncated_count"] for item in trace),
+                "performance": {
+                    "total_ms": round((perf_counter() - investigation_started) * 1000, 1),
+                    "ollama_calls": model_call_metrics,
+                    "ollama_total_wall_ms": round(sum(item["wall_ms"] for item in model_call_metrics), 1),
+                    "hindsight_total_ms": round(sum(item.get("latency_ms", 0) for item in trace), 1),
+                },
             }
 
         # The loop is deliberately bounded. This path should be rare, but is
@@ -442,6 +482,12 @@ async def run_investigation_agent(
             "memory_successful_searches": successful_searches,
             "memory_errors": memory_errors,
             "memory_truncated": sum(item["truncated_count"] for item in trace),
+            "performance": {
+                "total_ms": round((perf_counter() - investigation_started) * 1000, 1),
+                "ollama_calls": model_call_metrics,
+                "ollama_total_wall_ms": round(sum(item["wall_ms"] for item in model_call_metrics), 1),
+                "hindsight_total_ms": round(sum(item.get("latency_ms", 0) for item in trace), 1),
+            },
         }
     finally:
         try:
