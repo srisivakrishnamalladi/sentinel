@@ -92,7 +92,7 @@ Run the prompt and synthetic-data tests:
 
 ```bash
 python -m pip install -r requirements-dev.txt
-pytest -q
+python -m pytest -q
 ```
 
 ## Safety and limitations
