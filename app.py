@@ -371,10 +371,10 @@ with st.sidebar:
     st.divider()
     st.markdown("**Investigation cycle**")
     st.markdown(
-        "1. **Retain** verified incident history\n"
+        "1. **Reason** about the incident\n"
         "2. **Recall** relevant precedents\n"
-        "3. **Reflect** over evidence\n"
-        "4. **Learn** from verified resolutions"
+        "3. **Reflect** when synthesis helps\n"
+        "4. **Retain** verified resolutions"
     )
     st.divider()
     st.caption("Decision support only · No automated remediation")
@@ -409,7 +409,7 @@ if connected:
             "Load four fictional postmortems into your Hindsight bank. They cover database "
             "pool exhaustion, upstream payment rate limiting, cache stampedes and queue poison messages."
         )
-        already_seeded = st.session_state.get("demo_seeded_this_session", False)
+        already_seeded = st.session_state.get("demo_seeded_this_session", False) or (memory_total is not None and memory_total > 0)
         seed_col, seed_note = st.columns([1, 2], vertical_alignment="center")
         with seed_col:
             seed_clicked = st.button(
@@ -420,7 +420,7 @@ if connected:
             )
         with seed_note:
             st.caption(
-                "Synthetic data only. Run this once for the demo; repeated retention can create duplicates."
+                "Synthetic data only. A non-empty bank is protected from repeat seeding; use a fresh bank ID to initialise a new demo dataset."
             )
         if seed_clicked:
             try:
