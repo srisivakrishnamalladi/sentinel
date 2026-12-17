@@ -670,15 +670,14 @@ with architecture_tab:
         **Retain** — ingest a postmortem or verified resolution. Hindsight processes the narrative
         and stores searchable memories in the Sentinel bank.
 
-        **Reason** — Groq runs Sentinel's reasoning model. It interprets the incident, decides
-        what memory question to ask, inspects tool results and chooses whether another search or
-        synthesis is useful.
+        **Reason** — Ollama runs Sentinel's local reasoning model. It interprets the incident,
+        chooses semantic memory searches, inspects the results and can request narrower searches.
 
-        **Recall** — when the agent calls its memory-search tool, Hindsight retrieves historical
-        experience by context and meaning rather than exact service-name matching.
+        **Recall** — each agent search is sent to Hindsight, which retrieves relevant stored
+        experience using the meaning and context of the query, not just exact service-name matches.
 
-        **Reflect** — when the agent needs deeper synthesis, it can call Hindsight Reflect to compare
-        stored experience and retrieve supporting source references.
+        **Compare** — the local model evaluates the recalled incidents against the active report,
+        explaining similarities, differences and hypotheses that still need current telemetry.
 
         **Learn** — once responders verify a fix, Sentinel retains the resolution so future
         investigations can use that operational experience.
