@@ -450,6 +450,96 @@ st.markdown(
     hr {
       border-color: var(--border) !important;
     }
+    /* Contrast pass: Streamlit/BaseWeb elements need explicit dark surfaces. */
+    [data-testid="stAlert"],
+    [data-testid="stAlert"] > div,
+    [data-testid="stAlert"] [data-testid="stMarkdownContainer"] {
+      background: rgba(39, 53, 79, .72) !important;
+      color: #EEF3FF !important;
+      border-color: rgba(205, 220, 255, .20) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+    }
+    [data-testid="stAlert"] * {
+      color: #EEF3FF !important;
+    }
+    [data-testid="stAlert"] svg {
+      fill: #B9C8FF !important;
+    }
+    [data-testid="stTextInput"] [data-baseweb="input"] > div,
+    [data-testid="stNumberInput"] [data-baseweb="input"] > div,
+    [data-testid="stDateInput"] [data-baseweb="input"] > div,
+    [data-testid="stTimeInput"] [data-baseweb="input"] > div,
+    div[data-baseweb="input"] > div,
+    div[data-baseweb="select"] > div {
+      background: rgba(8, 15, 29, .76) !important;
+      background-color: rgba(8, 15, 29, .76) !important;
+      border: 1px solid rgba(201, 216, 255, .22) !important;
+      border-radius: 13px !important;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, .18) !important;
+    }
+    [data-testid="stTextInput"] input,
+    [data-testid="stNumberInput"] input,
+    [data-testid="stDateInput"] input,
+    [data-testid="stTimeInput"] input,
+    [data-testid="stTextArea"] textarea,
+    div[data-baseweb="input"] input,
+    div[data-baseweb="textarea"] textarea,
+    div[data-baseweb="select"] input {
+      background: transparent !important;
+      background-color: transparent !important;
+      color: #F4F7FF !important;
+      -webkit-text-fill-color: #F4F7FF !important;
+      caret-color: #B7C5FF !important;
+    }
+    [data-testid="stTextArea"] textarea,
+    div[data-baseweb="textarea"] textarea {
+      background: rgba(8, 15, 29, .76) !important;
+      background-color: rgba(8, 15, 29, .76) !important;
+      border: 1px solid rgba(201, 216, 255, .22) !important;
+      border-radius: 13px !important;
+    }
+    [data-testid="stTextInput"] input::placeholder,
+    [data-testid="stTextArea"] textarea::placeholder,
+    div[data-baseweb="input"] input::placeholder,
+    div[data-baseweb="textarea"] textarea::placeholder {
+      color: #8E9DB7 !important;
+      -webkit-text-fill-color: #8E9DB7 !important;
+      opacity: 1 !important;
+    }
+    [data-testid="stTextInput"] [data-baseweb="input"] > div:focus-within,
+    [data-testid="stNumberInput"] [data-baseweb="input"] > div:focus-within,
+    div[data-baseweb="input"] > div:focus-within,
+    div[data-baseweb="select"] > div:focus-within {
+      border-color: rgba(164, 184, 255, .84) !important;
+      box-shadow: 0 0 0 3px rgba(126, 151, 255, .18) !important;
+    }
+    [data-baseweb="popover"],
+    [data-baseweb="menu"],
+    [role="listbox"] {
+      background: rgba(22, 31, 49, .96) !important;
+      color: #F4F7FF !important;
+      border: 1px solid rgba(205, 220, 255, .20) !important;
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+    }
+    [role="option"] {
+      color: #EAF0FF !important;
+      background: transparent !important;
+    }
+    [role="option"]:hover,
+    [role="option"][aria-selected="true"] {
+      background: rgba(132, 153, 234, .22) !important;
+      color: #FFFFFF !important;
+    }
+    [data-testid="stCheckbox"] label,
+    [data-testid="stRadio"] label {
+      color: #E7EDFB !important;
+    }
+    [data-testid="stCheckbox"] svg,
+    [data-testid="stRadio"] svg {
+      color: #B6C4FF !important;
+      fill: #B6C4FF !important;
+    }
     @media (max-width: 768px) {
       .hero { padding: 1.35rem 1.25rem; border-radius: 20px; }
       .hero-mark { flex-basis: 54px; height: 54px; border-radius: 17px; }
