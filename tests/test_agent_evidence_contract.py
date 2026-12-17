@@ -107,6 +107,12 @@ def test_agent_forces_initial_recall_when_model_answers_without_using_tool(monke
     assert len(hindsight_clients[0].queries) == 1
     assert hindsight_clients[0].queries[0]["query"]
     assert len(ollama_clients[0].calls) == 2
+    assert all(call.get("think") is False for call in ollama_clients[0].calls)
+    assert all(call["options"]["num_predict"] <= agent.FINAL_NUM_PREDICT for call in ollama_clients[0].calls)
+    assert result["performance"]["total_ms"] >= 0
+    assert result["performance"]["ollama_total_wall_ms"] >= 0
+    assert len(result["performance"]["ollama_calls"]) == 2
+    assert result["trace"][0]["latency_ms"] >= 0
     assert result["memory_status"] == "recalled"
     assert result["memory_search_count"] == 1
     assert result["memories"][0]["id"] == "mem-101"
