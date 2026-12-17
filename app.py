@@ -14,6 +14,8 @@ from ollama import AsyncClient
 from sentinel.agent import DEFAULT_MODEL, run_investigation_agent
 from sentinel.prompts import format_incident
 from sentinel.sample_data import DEMO_INCIDENTS
+from sentinel.integrations.github import GitHubIntegrationError, GitHubRepositoryClient
+from sentinel.software_catalog import get_service_mapping, load_service_mappings, save_service_mapping
 
 load_dotenv()
 
@@ -21,6 +23,7 @@ BASE_URL = os.getenv("HINDSIGHT_BASE_URL", "https://api.hindsight.ai").strip()
 BANK_ID = os.getenv("HINDSIGHT_BANK_ID", "sentinel").strip()
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip()
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 
 
 def value_of(obj: Any, key: str, default: Any = None) -> Any:
@@ -388,6 +391,10 @@ with st.sidebar:
         st.caption(connection_error)
     if ollama_ready:
         st.success("Ollama local model ready")
+    if GITHUB_TOKEN:
+        st.success("GitHub read-only integration configured")
+    else:
+        st.caption("GitHub source inspection not configured")
     else:
         st.warning("Ollama model unavailable")
         st.caption(ollama_error)
@@ -470,9 +477,119 @@ if connected:
 
     st.write("")
 
-analysis_tab, resolution_tab, architecture_tab = st.tabs(
-    ["🔎 Investigate", "🧠 Record verified resolution", "⚙️ Architecture"]
+software_tab, analysis_tab, resolution_tab, architecture_tab = st.tabs(
+    ["🧩 Software connections", "🔎 Investigate", "🧠 Record verified resolution", "⚙️ Architecture"]
 )
+
+with software_tab:
+    st.markdown("### Connect a company's software")
+    st.caption(
+        "Connect a GitHub repository with read-only access. Sentinel discovers project components, "
+        "then you confirm which repository directory belongs to each service."
+    )
+    if not GITHUB_TOKEN:
+        st.warning(
+            "GitHub access is not configured. Add a fine-grained GitHub token to your local .env file "
+            "with Metadata: read-only and Contents: read-only permissions for the repositories you select."
+        )
+    repository_input = st.text_input(
+        "GitHub repository (owner/repository)",
+        placeholder="company/commerce-platform",
+        help="Use the repository that contains the service source code. Private repositories require an authorised token.",
+    )
+    discover_clicked = st.button(
+        "Discover repository components",
+        type="primary",
+        disabled=not GITHUB_TOKEN or not repository_input.strip(),
+    )
+    if discover_clicked:
+        try:
+            with st.spinner("Inspecting repository structure and project manifests…"):
+                discovery = GitHubRepositoryClient(GITHUB_TOKEN).discover_repository(repository_input)
+            st.session_state["software_discovery"] = discovery
+            st.session_state["software_discovery_error"] = None
+        except (GitHubIntegrationError, ValueError) as exc:
+            st.session_state["software_discovery_error"] = str(exc)
+            st.session_state.pop("software_discovery", None)
+        except Exception as exc:
+            st.session_state["software_discovery_error"] = f"Repository discovery failed: {exc}"
+            st.session_state.pop("software_discovery", None)
+
+    if st.session_state.get("software_discovery_error"):
+        st.error(st.session_state["software_discovery_error"])
+
+    discovery = st.session_state.get("software_discovery")
+    if discovery:
+        st.success(
+            f"Connected to {discovery['full_name']} · branch {discovery['default_branch']} · "
+            f"revision {discovery['commit_sha'][:10]}"
+        )
+        if discovery.get("description"):
+            st.write(discovery["description"])
+        components = discovery.get("components", [])
+        if components:
+            component_labels = [
+                f"{item['path']}  ·  {item['role']}  ·  {', '.join(item['technologies']) or 'stack unknown'}"
+                for item in components
+            ]
+            selected_label = st.selectbox("Discovered project component", component_labels)
+            selected_component = components[component_labels.index(selected_label)]
+            service_name = st.text_input(
+                "Service identifier used in incidents",
+                value=selected_component["suggested_service"],
+                help="Use the same identifier that monitoring alerts will send, for example payment-service.",
+            )
+            st.caption(
+                f"Role: {selected_component['role']} · Project files: {', '.join(selected_component['manifests'])} · "
+                f"Tests detected: {'Yes' if selected_component['has_tests'] else 'Not detected'}"
+            )
+            if st.button("Save service-to-code mapping", type="primary"):
+                try:
+                    save_service_mapping(
+                        {
+                            "service_name": service_name,
+                            "repository": discovery["full_name"],
+                            "default_branch": discovery["default_branch"],
+                            "component_path": selected_component["path"],
+                            "role": selected_component["role"],
+                            "technologies": selected_component["technologies"],
+                            "has_tests": selected_component["has_tests"],
+                        }
+                    )
+                    st.success(
+                        f"Mapped {service_name} to {discovery['full_name']}:{selected_component['path']}"
+                    )
+                except (ValueError, RuntimeError) as exc:
+                    st.error(str(exc))
+        else:
+            st.warning(
+                "No supported project manifests were found. Sentinel has not guessed a service mapping."
+            )
+
+    st.divider()
+    st.markdown("### Confirmed service catalogue")
+    try:
+        saved_services = load_service_mappings()
+    except RuntimeError as exc:
+        saved_services = {}
+        st.error(str(exc))
+    if saved_services:
+        for service_name, mapping in sorted(saved_services.items()):
+            st.markdown(
+                f"**{service_name}** · {mapping['repository']} · {mapping['component_path']}"
+            )
+            st.caption(
+                f"{mapping.get('role', 'application')} · "
+                f"{', '.join(mapping.get('technologies', [])) or 'stack unknown'} · "
+                f"tests {'detected' if mapping.get('has_tests') else 'not detected'}"
+            )
+    else:
+        st.info("No services mapped yet. Connect a repository and confirm a component above.")
+
+    st.caption(
+        "Mappings are stored locally in .sentinel/services.json, which is excluded from Git. "
+        "Repository access is read-only. Source inspection does not execute code or tests."
+    )
 
 with analysis_tab:
     st.markdown("### Open an incident")
@@ -480,7 +597,11 @@ with analysis_tab:
     with st.form("incident_form"):
         top_a, top_b, top_c = st.columns([1.5, 1, 1])
         with top_a:
-            service = st.text_input("Affected service", value="checkout-api")
+            service = st.text_input(
+                "Affected service",
+                value="checkout-api",
+                help="Enter the service identifier configured in Software connections. If mapped, Sentinel can inspect its authorised repository source.",
+            )
         with top_b:
             severity = st.selectbox("Severity", ["SEV-1", "SEV-2", "SEV-3", "SEV-4"], index=1)
         with top_c:
@@ -521,6 +642,35 @@ with analysis_tab:
             else:
                 try:
                     with st.status("Sentinel is investigating with its local reasoning model and Hindsight memory…", expanded=True) as status:
+                        repository_context = ""
+                        repository_inspection = None
+                        repository_inspection_error = None
+                        service_mapping = get_service_mapping(incident["service"])
+                        if service_mapping:
+                            if not GITHUB_TOKEN:
+                                repository_inspection_error = (
+                                    "This service is mapped, but GITHUB_TOKEN is not configured. "
+                                    "Sentinel will continue with incident details and Hindsight memory only."
+                                )
+                            else:
+                                try:
+                                    status.write(
+                                        f"Inspecting mapped source: {service_mapping['repository']}:"
+                                        f"{service_mapping['component_path']} (read-only)…"
+                                    )
+                                    repository_inspection = GitHubRepositoryClient(
+                                        GITHUB_TOKEN
+                                    ).build_service_context(service_mapping)
+                                    repository_context = repository_inspection["text"]
+                                    status.write(
+                                        f"Read {len(repository_inspection['files'])} source/project file(s) "
+                                        f"from commit {repository_inspection['commit_sha'][:10]}."
+                                    )
+                                except (GitHubIntegrationError, ValueError) as exc:
+                                    repository_inspection_error = str(exc)
+                                except Exception as exc:
+                                    repository_inspection_error = f"Source inspection failed: {exc}"
+
                         result = run_async(
                             run_investigation_agent,
                             api_key,
@@ -529,7 +679,19 @@ with analysis_tab:
                             OLLAMA_BASE_URL,
                             OLLAMA_MODEL,
                             incident,
+                            repository_context,
                         )
+                        result["repository_inspection"] = (
+                            {
+                                "repository": repository_inspection["repository"],
+                                "branch": repository_inspection["branch"],
+                                "commit_sha": repository_inspection["commit_sha"],
+                                "files": repository_inspection["files"],
+                            }
+                            if repository_inspection
+                            else None
+                        )
+                        result["repository_inspection_error"] = repository_inspection_error
                         status.update(
                             label=(
                                 f"Investigation complete — {len(result.get('memories', []))} recalled "
@@ -547,6 +709,21 @@ with analysis_tab:
         st.divider()
         st.markdown("### Sentinel investigation")
         st.caption(f"Local reasoning model: {investigation.get('model', OLLAMA_MODEL)}")
+        repository_inspection = investigation.get("repository_inspection")
+        if repository_inspection:
+            st.success(
+                f"Read-only source inspection: {repository_inspection['repository']} "
+                f"({repository_inspection['branch']} @ {repository_inspection['commit_sha'][:10]}) · "
+                f"{len(repository_inspection['files'])} file(s) supplied to local reasoning."
+            )
+            with st.expander("Inspected repository files"):
+                for source_path in repository_inspection["files"]:
+                    st.code(source_path, language=None)
+        elif investigation.get("repository_inspection_error"):
+            st.warning(
+                f"Repository source was not inspected: {investigation['repository_inspection_error']} "
+                "The investigation used the incident report and Hindsight memory only."
+            )
 
         trace = investigation.get("trace", [])
         if trace:
@@ -681,6 +858,15 @@ with architecture_tab:
 
         **Learn** — once responders verify a fix, Sentinel retains the resolution so future
         investigations can use that operational experience.
+
+        **Discover** — connect a GitHub repository with read-only access. Sentinel inspects project
+        manifests, proposes component directories, and waits for an engineer to confirm the mapping
+        between an incident service name and its repository path.
+
+        **Inspect** — when an incident names a mapped service, Sentinel fetches a bounded set of
+        relevant source and project files from that repository's default branch. The source snapshot
+        is supplied to local Ollama only after Hindsight recall is complete. This prototype does not
+        execute repository code or tests.
         """
     )
     st.code(

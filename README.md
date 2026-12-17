@@ -8,7 +8,7 @@ Sentinel is an AI incident-response agent for production engineering teams. It c
 
 A conventional incident chatbot starts each investigation without the organisation's accumulated incident experience. Sentinel combines [Ollama](https://ollama.com/) for local reasoning with [Hindsight](https://github.com/vectorize-io/hindsight) as its persistent operational memory.
 
-- **Ollama + Qwen 3.5:** interprets the incident report, chooses what to ask memory and evaluates the returned evidence locally.
+- **Ollama + Qwen3 8B:** interprets the incident report, chooses what to ask memory and evaluates the returned evidence locally.
 - **Hindsight Retain:** stores incident postmortems, verified root causes, resolution steps and runbook guidance.
 - **Hindsight Recall:** retrieves relevant historical experience from natural-language queries about symptoms, failure mechanisms, dependencies and context.
 - **Agentic investigation:** the model can request up to three distinct memory searches, inspect the results and decide whether a narrower query is needed.
@@ -80,7 +80,7 @@ Then launch:
 streamlit run app.py
 ```
 
-Ollama must be running locally while Sentinel is investigating. No Groq API key is required. The model runs on your Mac; Hindsight remains the remote memory service.
+Ollama must be running locally while Sentinel is investigating. No Groq API key is required. The model runs on your Mac; Hindsight remains the remote memory service. Optional GitHub source inspection also requires a local read-only GITHUB_TOKEN.
 
 Never commit `.env` or submit credentials and sensitive production data to the demo memory bank.
 
@@ -106,6 +106,20 @@ See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the narrated walkthrough.
 | `OLLAMA_BASE_URL` | Local Ollama API endpoint | `http://localhost:11434` |
 | `OLLAMA_MODEL` | Local reasoning model | `qwen3:8b` |
 
+## Connect a software repository
+
+Sentinel can map an incident service name to a confirmed component directory in a GitHub repository. This is read-only source discovery and inspection; it does not execute repository code or tests.
+
+1. Create a fine-grained GitHub token for the repositories Sentinel should inspect. Grant **Metadata: read-only** and **Contents: read-only** only. Do not grant write access.
+2. Add the token to your local .env file as GITHUB_TOKEN=... . Never commit the token.
+3. Open **Software connections**, enter a repository as owner/repository, and select **Discover repository components**.
+4. Review the detected component directories and map the exact service identifier used by incident alerts (for example, payment-service) to the correct repository directory.
+5. During an investigation, enter that mapped service identifier. Sentinel fetches a small, filtered source snapshot and supplies it to local Ollama after the Hindsight recall phase.
+
+Mappings are stored locally in .sentinel/services.json, which is ignored by Git. Sentinel displays the branch and commit inspected because the repository's default branch may differ from the deployed version. Verify the deployed revision before attributing an incident to a code change.
+
+**Current boundary:** this version discovers and inspects source files but does not run tests, execute commands, modify repositories or deploy fixes. A separately isolated, approval-gated test runner is required for test execution.
+
 ## Tests
 
 Run the prompt, agent contract and synthetic-data tests:
@@ -128,13 +142,13 @@ python -m pytest -q
 
 - Python and Streamlit
 - Ollama Python SDK for local model inference and tool calling
-- Qwen 3.5 4B local reasoning model
+- Qwen3 8B local reasoning model
 - Hindsight Python SDK (`hindsight-client`) for persistent operational memory
 
 ## References
 
 - [Ollama macOS download](https://ollama.com/download)
 - [Ollama tool-calling documentation](https://docs.ollama.com/capabilities/tool-calling)
-- [Qwen 3.5 model library](https://ollama.com/library/qwen3.5)
+- [Qwen3 model library](https://ollama.com/library/qwen3)
 - [Hindsight documentation](https://hindsight.vectorize.io/)
 - [Hindsight GitHub](https://github.com/vectorize-io/hindsight)
