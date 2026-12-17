@@ -1,20 +1,20 @@
 # Sentinel — Incident Response with Operational Memory
 
-Sentinel is an AI incident-response agent for production engineering teams. It combines an LLM reasoning engine with persistent operational memory so investigations can learn from previous incidents instead of starting from zero.
+Sentinel is an AI incident-response agent for production engineering teams. It combines a local LLM reasoning engine with persistent operational memory so investigations can learn from previous incidents instead of starting from zero.
 
 > **Prototype scope:** Sentinel is decision support for human responders. It does not execute remediation or replace an incident commander. The included postmortems are synthetic demonstration data.
 
 ## Why memory matters
 
-A conventional incident chatbot starts each investigation without the organisation's accumulated incident experience. Sentinel combines Groq as its reasoning engine with [Hindsight](https://github.com/vectorize-io/hindsight) as its persistent operational memory.
+A conventional incident chatbot starts each investigation without the organisation's accumulated incident experience. Sentinel combines [Ollama](https://ollama.com/) for local reasoning with [Hindsight](https://github.com/vectorize-io/hindsight) as its persistent operational memory.
 
-- **Groq reasoning model:** interprets the incident report, decides what information it needs, chooses memory searches and evaluates the evidence.
+- **Ollama + Qwen 3.5:** interprets the incident report, chooses what to ask memory and evaluates the returned evidence locally.
 - **Hindsight Retain:** stores incident postmortems, verified root causes, resolution steps and runbook guidance.
 - **Hindsight Recall:** retrieves relevant historical experience from natural-language queries about symptoms, failure mechanisms, dependencies and context.
-- **Hindsight Reflect:** can synthesise stored experience and supporting sources when the agent decides deeper comparison is useful.
+- **Agentic investigation:** the model can request up to three distinct memory searches, inspect the results and decide whether a narrower query is needed.
 - **Verified learning:** responders confirm a root cause and resolution, then Sentinel retains that experience for future investigations.
 
-The LLM controls a bounded tool-use loop. It chooses what to ask memory, inspects results and decides whether another search or Reflect synthesis is useful. Sentinel exposes those tool calls and retrieved evidence so engineers can inspect how the agent reached its brief.
+The LLM controls a bounded tool-use loop. It chooses a natural-language memory query, inspects the records and can ask a second or third, narrower question before producing its brief. Sentinel exposes those tool calls and retrieved evidence so engineers can inspect how the agent reached its conclusions.
 
 ## Architecture
 
@@ -22,12 +22,13 @@ The LLM controls a bounded tool-use loop. It chooses what to ask memory, inspect
 Engineer describes incident
           |
           v
-   Groq reasoning model <----> Sentinel agent loop
-          |                         |
-          | decides what to ask     +--> Hindsight Recall
-          |                         +--> Hindsight Reflect (when useful)
-          |                                  |
-          +<------ evidence + source context-+
+    Local Ollama model
+          |
+          | chooses semantic query
+          v
+   Hindsight Recall ---------> Historical incident evidence
+          |                               |
+          +<----- model evaluates --------+
           |
           v
 Evidence-led incident brief for human review
@@ -36,14 +37,23 @@ Evidence-led incident brief for human review
 Responder verifies the resolution
           |
           v
-Hindsight Retain -----------------> Persistent operational memory
+Hindsight Retain ------------> Persistent operational memory
 ```
 
-The agent loop is limited to five tool rounds per investigation. Hindsight remains the memory layer; Groq is the reasoning layer.
+The application uses an 8K context window and a maximum of three memory-tool rounds to balance reasoning quality and local resource use. The default `qwen3.5:4b` model is a quantised model of roughly 4 GB; use the exact model ID shown below.
 
 ## Run locally (macOS)
 
-Requires Python 3.10+, a Hindsight Cloud API key and a Groq API key.
+Requires Python 3.10+, Ollama for macOS, and a Hindsight Cloud API key.
+
+1. Install Ollama from [ollama.com/download](https://ollama.com/download) and open the Ollama app.
+2. In Terminal, download the local model:
+
+```bash
+ollama pull qwen3.5:4b
+```
+
+3. Set up Sentinel:
 
 ```bash
 git clone https://github.com/srisivakrishnamalladi/sentinel.git
@@ -55,7 +65,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Open `.env` in a text editor and set both `HINDSIGHT_API_KEY` and `GROQ_API_KEY`. Keep both keys private and local; never paste them into source code or commit `.env`. The default bank ID is `sentinel`, matching the bank created in Hindsight Cloud. The default reasoning model is `openai/gpt-oss-120b`; you can override it with `GROQ_MODEL`.
+4. Open `.env` in a text editor and set `HINDSIGHT_API_KEY` to your Hindsight Cloud key. Keep it private and local; never paste it into source code or commit `.env`. The local Ollama defaults are `OLLAMA_BASE_URL=http://localhost:11434` and `OLLAMA_MODEL=qwen3.5:4b`.
 
 On some macOS Python installations, point Python's TLS stack at the installed certificate bundle before starting the app:
 
@@ -70,15 +80,17 @@ Then launch:
 streamlit run app.py
 ```
 
-Never commit `.env`, paste API keys into source code, or submit credentials and sensitive production data to a demo memory bank.
+Ollama must be running locally while Sentinel is investigating. No Groq API key is required. The model runs on your Mac; Hindsight remains the remote memory service.
+
+Never commit `.env` or submit credentials and sensitive production data to the demo memory bank.
 
 ## Demonstration flow
 
-1. Open Sentinel and confirm the sidebar says **Hindsight memory connected** and **Groq reasoning engine configured**.
-2. In a fresh Hindsight bank, select **Retain demo incident history** once. The prepared demo bank is already seeded; do not click again in that bank.
+1. Open Sentinel and confirm **Hindsight memory connected** and **Ollama local model ready** in the sidebar.
+2. The prepared Hindsight bank already contains the demo memories. Do not click **Retain demo incident history** again.
 3. Open **Investigate**. Use service `checkout-api`, severity `SEV-2`, and symptoms: `Checkout requests are returning HTTP 502/503. Database connection acquisition is timing out shortly after the latest deployment.`
-4. Select **Launch Sentinel investigation**. Watch the agent activity panel: the model chooses a semantic memory query, reviews the returned precedents and may request further synthesis before writing its brief.
-5. Change the symptoms to mention payment-provider 429 responses and worker saturation. Compare the evidence: the demo history contains a different checkout failure mode with a different root cause.
+4. Select **Launch Sentinel investigation**. Watch the agent activity panel: the local model chooses a semantic memory query, inspects historical precedents and can ask a narrower follow-up search before writing its brief.
+5. Change the symptoms to mention payment-provider 429 responses and worker saturation. Compare the agent's selected query and the retrieved incident with the first investigation.
 6. Open **Record verified resolution**. Enter a human-confirmed cause, fix and verification evidence. Confirm the verification checkbox and retain the postmortem.
 7. Investigate again to show that the new resolution is available as future operational experience.
 
@@ -91,8 +103,8 @@ See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the narrated walkthrough.
 | `HINDSIGHT_API_KEY` | Hindsight Cloud API key | Required |
 | `HINDSIGHT_BASE_URL` | Hindsight API endpoint | `https://api.hindsight.ai` |
 | `HINDSIGHT_BANK_ID` | Hindsight memory bank ID | `sentinel` |
-| `GROQ_API_KEY` | Groq API key for the reasoning model | Required |
-| `GROQ_MODEL` | Groq model ID | `openai/gpt-oss-120b` |
+| `OLLAMA_BASE_URL` | Local Ollama API endpoint | `http://localhost:11434` |
+| `OLLAMA_MODEL` | Local reasoning model | `qwen3.5:4b` |
 
 ## Tests
 
@@ -110,16 +122,19 @@ python -m pytest -q
 - Recommendations are hypotheses until validated against telemetry and approved runbooks.
 - Sentinel does not integrate with live observability, ticketing, paging or deployment systems.
 - Sentinel never executes remediation commands.
+- Incident reports sent to the model stay on the local Ollama service; Hindsight Recall queries and retained memory still go to the configured Hindsight service.
 
 ## Built with
 
 - Python and Streamlit
-- Groq Python SDK (`groq`) for LLM reasoning and tool calling
+- Ollama Python SDK for local model inference and tool calling
+- Qwen 3.5 4B local reasoning model
 - Hindsight Python SDK (`hindsight-client`) for persistent operational memory
 
 ## References
 
+- [Ollama macOS download](https://ollama.com/download)
+- [Ollama tool-calling documentation](https://docs.ollama.com/capabilities/tool-calling)
+- [Qwen 3.5 model library](https://ollama.com/library/qwen3.5)
 - [Hindsight documentation](https://hindsight.vectorize.io/)
 - [Hindsight GitHub](https://github.com/vectorize-io/hindsight)
-- [Groq GPT-OSS 120B model](https://console.groq.com/docs/model/openai/gpt-oss-120b)
-- [Groq tool-use documentation](https://console.groq.com/docs/tool-use/overview)
