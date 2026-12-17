@@ -1,4 +1,5 @@
 streamlit>=1.41,<2.0
 hindsight-client
+groq>=0.11.0,<2.0
 python-dotenv>=1.0,<2.0
 certifi>=2024.8.30
