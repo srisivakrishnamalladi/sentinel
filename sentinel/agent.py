@@ -119,15 +119,16 @@ def _memory_payload(memory: Any) -> dict[str, Any]:
 
 
 def _incident_context(incident: dict[str, str]) -> str:
-    return (
-        f"Incident reference: {incident.get('incident_reference', 'Not provided')}\\n"
-        f"Service: {incident['service']}\\n"
-        f"Severity: {incident['severity']}\\n"
-        f"Symptoms and observed evidence: {incident['symptoms']}\\n"
-        f"Recent changes: {incident['recent_changes']}\\n"
-        "This is the active incident report, not telemetry beyond the observations stated."
+    return "\n".join(
+        [
+            f"Incident reference: {incident.get('incident_reference', 'Not provided')}",
+            f"Service: {incident['service']}",
+            f"Severity: {incident['severity']}",
+            f"Symptoms and observed evidence: {incident['symptoms']}",
+            f"Recent changes: {incident['recent_changes']}",
+            "This is the active incident report, not telemetry beyond the observations stated.",
+        ]
     )
-
 
 async def run_investigation_agent(
     hindsight_api_key: str,
@@ -290,5 +291,7 @@ async def run_investigation_agent(
             "model": model or DEFAULT_MODEL,
         }
     finally:
-        await groq.close()
-        await hindsight.aclose()
+        try:
+            await groq.close()
+        finally:
+            await hindsight.aclose()
