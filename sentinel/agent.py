@@ -6,7 +6,7 @@ from typing import Any
 from hindsight_client import Hindsight
 from ollama import AsyncClient
 
-DEFAULT_MODEL = "qwen3.5:4b"
+DEFAULT_MODEL = "qwen3:8b"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 MAX_TOOL_ROUNDS = 3
 MAX_MEMORY_RESULTS = 5
