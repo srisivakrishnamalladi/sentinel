@@ -391,13 +391,13 @@ with st.sidebar:
         st.caption(connection_error)
     if ollama_ready:
         st.success("Ollama local model ready")
+    else:
+        st.warning("Ollama model unavailable")
+        st.caption(ollama_error)
     if GITHUB_TOKEN:
         st.success("GitHub read-only integration configured")
     else:
         st.caption("GitHub source inspection not configured")
-    else:
-        st.warning("Ollama model unavailable")
-        st.caption(ollama_error)
     st.divider()
     st.markdown("**Memory bank**")
     st.code(BANK_ID, language=None)
