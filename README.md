@@ -106,16 +106,22 @@ See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the narrated walkthrough.
 | `OLLAMA_BASE_URL` | Local Ollama API endpoint | `http://localhost:11434` |
 | `OLLAMA_MODEL` | Local reasoning model | `qwen3:8b` |
 
+## Product inventory and service mapping
+
+Sentinel groups services under products/applications rather than treating service names as a global list. In **Software connections**, connect a repository, give the application a product name, select its discovered components, and add it to the local product inventory. During an investigation, select the product first; the service selector then shows only services belonging to that product.
+
+Product inventory is stored locally in `.sentinel/products.json`. Existing flat mappings in `.sentinel/services.json` are automatically grouped by repository on load, so earlier service mappings are preserved. The inventory remains local and is excluded from Git.
+
 ## Connect a software repository
 
-Sentinel can map an incident service name to a confirmed component directory in a GitHub repository. This is read-only source discovery and inspection; it does not execute repository code or tests.
+Sentinel can inspect a confirmed component directory in a connected product's GitHub repository. This is read-only source discovery and inspection; it does not execute repository code or tests.
 
-1. Open **Software connections** and enter a public repository as owner/repository. Public repositories can be inspected without a token.
-2. Select **Discover repository components**. For private repositories only, create a fine-grained token limited to that repository with **Metadata: read-only** and **Contents: read-only**, then add it locally as GITHUB_TOKEN=... in .env. Never commit the token.
-4. Review the detected component directories and map the exact service identifier used by incident alerts (for example, payment-service) to the correct repository directory.
-5. During an investigation, enter that mapped service identifier. Sentinel fetches a small, filtered source snapshot and supplies it to local Ollama after the Hindsight recall phase.
+1. In **Software connections**, enter a public repository as owner/repository and select **Discover repository components**. Public repositories can be inspected without a token.
+2. Give the application a product name, select its components, and choose **Add product to inventory**.
+3. For private repositories only, create a fine-grained token limited to that repository with **Metadata: read-only** and **Contents: read-only**, then add it locally as GITHUB_TOKEN=... in .env. Never commit the token.
+4. During an investigation, select the product and then one of its mapped services. Sentinel fetches a small, filtered source snapshot and supplies it to local Ollama after the Hindsight recall phase.
 
-Mappings are stored locally in .sentinel/services.json, which is ignored by Git. Sentinel displays the branch and commit inspected because the repository's default branch may differ from the deployed version. Verify the deployed revision before attributing an incident to a code change.
+Mappings are stored locally in .sentinel/products.json (with backwards-compatible loading of .sentinel/services.json), both ignored by Git. Sentinel displays the branch and commit inspected because the repository's default branch may differ from the deployed version. Verify the deployed revision before attributing an incident to a code change.
 
 **Current boundary:** this version discovers and inspects source files but does not run tests, execute commands, modify repositories or deploy fixes. A separately isolated, approval-gated test runner is required for test execution.
 
