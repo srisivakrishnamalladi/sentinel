@@ -36,7 +36,7 @@ def build_analysis_query(incident: dict[str, str]) -> str:
     return (
         "You are Sentinel, a cautious production incident-response assistant. "
         "Investigate the current incident using the operational experience stored in this "
-        "Hindsight bank. Do not merely repeat memories; compare them with the present evidence. "
+        "Hindsight bank. Do not merely repeat memories; compare them with the present evidence. Clearly separate historical evidence in the bank from present-day evidence in the active incident. "
         "Write a useful incident brief with these sections: "
         "1. Situation summary. "
         "2. Most relevant historical incidents, with IDs and the specific similarities and differences. "
