@@ -153,17 +153,95 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+    :root {
+      --paper: #F4EBDD;
+      --paper-light: #FBF7EE;
+      --paper-deep: #E8E2D2;
+      --ink: #2F3D31;
+      --muted: #6E7565;
+      --moss: #53684B;
+      --sage: #DCE3D2;
+      --rust: #B65335;
+      --rust-deep: #98452F;
+      --ochre: #C99A43;
+      --line: #D7CBB7;
+    }
+    .stApp, [data-testid="stAppViewContainer"] {
+      background: var(--paper) !important;
+      color: var(--ink) !important;
+    }
+    [data-testid="stHeader"] {
+      background: rgba(244,235,221,.94) !important;
+    }
+    [data-testid="stSidebar"] {
+      background: #E5E7D9 !important;
+      border-right: 1px solid #CDD3C2;
+    }
+    [data-testid="stSidebar"] * { color: var(--ink); }
     .block-container {max-width: 1380px; padding-top: 1.6rem; padding-bottom: 3rem;}
-    .hero {padding: 1.45rem 1.65rem; border: 1px solid rgba(148,163,184,.23);
-           border-radius: 18px; margin-bottom: 1.1rem;
-           background: linear-gradient(120deg, rgba(30,64,105,.35), rgba(15,23,42,.15));}
-    .eyebrow {text-transform: uppercase; letter-spacing: .18em; font-size: .70rem;
-              opacity: .72; font-weight: 750;}
-    .hero h1 {margin: .35rem 0 .2rem 0; font-size: 2.5rem; font-weight: 800;}
-    .hero p {margin: 0; opacity: .82; font-size: 1.02rem;}
-    div[data-testid="stMetric"] {border: 1px solid rgba(148,163,184,.19);
-        border-radius: 14px; padding: 13px 16px; background: rgba(148,163,184,.045);}
-    div.stButton > button[kind="primary"] {font-weight: 700;}
+    .hero {
+      padding: 1.65rem 1.8rem 1.55rem;
+      border: 1px solid var(--line);
+      border-left: 9px solid var(--rust);
+      border-radius: 8px 22px 22px 8px;
+      margin-bottom: 1.2rem;
+      background:
+        radial-gradient(circle at 92% 18%, rgba(201,154,67,.19) 0 4px, transparent 5px),
+        linear-gradient(118deg, #FBF7EE 0%, #EEE7D8 100%);
+      box-shadow: 0 8px 24px rgba(66,57,38,.06);
+    }
+    .eyebrow {
+      text-transform: uppercase; letter-spacing: .2em; font-size: .68rem;
+      color: var(--rust) !important; font-weight: 800;
+    }
+    .hero h1 {
+      margin: .4rem 0 .25rem 0; font-size: 2.65rem; font-weight: 850;
+      color: #304334 !important; letter-spacing: -.035em;
+    }
+    .hero p {margin: 0; color: #69715F !important; font-size: 1.02rem;}
+    h1, h2, h3, h4, p, label, span, li { color: var(--ink); }
+    div[data-testid="stMetric"] {
+      border: 1px solid var(--line); border-top: 4px solid var(--moss);
+      border-radius: 13px; padding: 13px 16px;
+      background: var(--paper-light);
+      box-shadow: 0 5px 16px rgba(66,57,38,.045);
+    }
+    div[data-testid="stMetric"] label { color: var(--muted) !important; }
+    div[data-testid="stMetric"] [data-testid="stMetricValue"] { color: var(--ink) !important; }
+    div[data-baseweb="input"] > div,
+    div[data-baseweb="select"] > div,
+    div[data-baseweb="textarea"] textarea {
+      background: #FFFDF8 !important;
+      color: var(--ink) !important;
+      border-color: #CFC3AE !important;
+      border-radius: 9px !important;
+    }
+    div[data-baseweb="input"] input,
+    div[data-baseweb="textarea"] textarea { color: var(--ink) !important; }
+    div.stButton > button {
+      border-radius: 9px; font-weight: 700;
+      border-color: #C8BBA5;
+    }
+    div.stButton > button[kind="primary"],
+    div.stFormSubmitButton > button[kind="primary"] {
+      background: var(--rust) !important; color: #FFF9EF !important;
+      border: 1px solid var(--rust-deep) !important;
+    }
+    div.stButton > button[kind="primary"]:hover,
+    div.stFormSubmitButton > button[kind="primary"]:hover {
+      background: var(--rust-deep) !important; color: #FFF9EF !important;
+    }
+    div.stButton > button[kind="secondary"] {
+      background: var(--sage) !important; color: #344B36 !important;
+    }
+    div[data-testid="stTabs"] button[aria-selected="true"] {
+      color: var(--rust) !important;
+      border-bottom-color: var(--rust) !important;
+    }
+    hr { border-color: var(--line) !important; }
+    [data-testid="stCaptionContainer"] { color: var(--muted) !important; }
+    .small-stamp {font-family: monospace; font-size: .76rem; letter-spacing: .12em;
+      color: var(--moss); text-transform: uppercase;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -280,22 +358,22 @@ with analysis_tab:
     with st.form("incident_form"):
         top_a, top_b, top_c = st.columns([1.5, 1, 1])
         with top_a:
-            service = st.text_input("Affected service", placeholder="checkout-api")
+            service = st.text_input("Affected service", value="checkout-api")
         with top_b:
             severity = st.selectbox("Severity", ["SEV-1", "SEV-2", "SEV-3", "SEV-4"], index=1)
         with top_c:
-            incident_reference = st.text_input("Incident reference (optional)", placeholder="INC-2026-001")
+            incident_reference = st.text_input("Incident reference (optional)", value="INC-2026-001")
         symptoms = st.text_area(
             "Symptoms and observed evidence",
-            height=135,
-            placeholder=(
+            value=(
                 "Checkout requests are returning HTTP 502/503. Database connection acquisition "
                 "is timing out shortly after the latest deployment."
             ),
+            height=135,
         )
         recent_changes = st.text_input(
             "Recent changes (optional)",
-            placeholder="Release 2.8.4 deployed 15 minutes before the errors began",
+            value="Release 2.8.4 deployed 15 minutes before the errors began",
         )
         submitted = st.form_submit_button(
             "Investigate with operational memory",
