@@ -110,9 +110,8 @@ See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the narrated walkthrough.
 
 Sentinel can map an incident service name to a confirmed component directory in a GitHub repository. This is read-only source discovery and inspection; it does not execute repository code or tests.
 
-1. Create a fine-grained GitHub token for the repositories Sentinel should inspect. Grant **Metadata: read-only** and **Contents: read-only** only. Do not grant write access.
-2. Add the token to your local .env file as GITHUB_TOKEN=... . Never commit the token.
-3. Open **Software connections**, enter a repository as owner/repository, and select **Discover repository components**.
+1. Open **Software connections** and enter a public repository as owner/repository. Public repositories can be inspected without a token.
+2. Select **Discover repository components**. For private repositories only, create a fine-grained token limited to that repository with **Metadata: read-only** and **Contents: read-only**, then add it locally as GITHUB_TOKEN=... in .env. Never commit the token.
 4. Review the detected component directories and map the exact service identifier used by incident alerts (for example, payment-service) to the correct repository directory.
 5. During an investigation, enter that mapped service identifier. Sentinel fetches a small, filtered source snapshot and supplies it to local Ollama after the Hindsight recall phase.
 
