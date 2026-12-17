@@ -1032,6 +1032,32 @@ with analysis_tab:
             )
 
         trace = investigation.get("trace", [])
+        performance = investigation.get("performance", {})
+        if performance:
+            total_seconds = performance.get("total_ms", 0) / 1000
+            model_seconds = performance.get("ollama_total_wall_ms", 0) / 1000
+            memory_seconds = performance.get("hindsight_total_ms", 0) / 1000
+            perf_cols = st.columns(3)
+            perf_cols[0].metric("Investigation time", f"{total_seconds:.1f}s")
+            perf_cols[1].metric("Local model time", f"{model_seconds:.1f}s")
+            perf_cols[2].metric("Hindsight recall time", f"{memory_seconds:.1f}s")
+            with st.expander("Latency breakdown"):
+                for call in performance.get("ollama_calls", []):
+                    st.caption(
+                        f"Ollama · {call.get('phase', 'model call')} · "
+                        f"{call.get('wall_ms', 0):.0f} ms"
+                        + (
+                            f" · {call.get('generated_tokens')} generated tokens"
+                            if call.get("generated_tokens") is not None else ""
+                        )
+                    )
+                for item in trace:
+                    if item.get("tool") == "search_operational_memory":
+                        st.caption(
+                            f"Hindsight · {item.get('status', 'unknown')} · "
+                            f"{item.get('latency_ms', 0):.0f} ms"
+                        )
+
         if trace:
             with st.expander(f"Agent activity · {len(trace)} tool call(s)", expanded=True):
                 for step, item in enumerate(trace, start=1):
@@ -1044,7 +1070,8 @@ with analysis_tab:
                         f"Status: {item.get('status', 'completed')} · "
                         f"Results: {item.get('result_count', 0)} · "
                         f"New: {item.get('unique_result_count', item.get('result_count', 0))} · "
-                        f"Duplicates: {item.get('duplicate_count', 0)}"
+                        f"Duplicates: {item.get('duplicate_count', 0)} · "
+                        f"Latency: {item.get('latency_ms', 0):.0f} ms"
                     )
                     if item.get("error"):
                         st.warning(item["error"])
