@@ -1,65 +1,82 @@
 # Sentinel — Incident Response with Operational Memory
 
-Sentinel is a memory-backed incident-response prototype. It helps responders investigate a new production issue by retrieving relevant historical incidents, synthesising a cautious assessment, and retaining verified resolutions for future investigations.
+Sentinel is a memory-backed incident-response prototype. It helps responders investigate an unfamiliar production issue by retrieving relevant historical incidents, comparing evidence, and retaining verified resolutions for future investigations.
 
-> **Prototype scope:** Sentinel assists human responders. It does not execute remediation commands or replace an incident commander. Included incidents are synthetic demonstration data.
+> **Prototype scope:** Sentinel is decision support for human responders. It does not execute remediation or replace an incident commander. The included postmortems are synthetic demonstration data.
 
 ## Why memory matters
 
-A conventional incident chatbot starts each conversation without the team's accumulated incident experience. Sentinel uses [Hindsight](https://github.com/hindsightai/hindsight) as its long-term memory layer:
+A conventional incident chatbot starts each investigation without the organisation's accumulated incident experience. Sentinel uses [Hindsight](https://github.com/hindsightai/hindsight) as its long-term operational memory:
 
-- **Retain:** store incident postmortems and verified resolutions.
-- **Recall:** retrieve prior incidents relevant to the current symptoms and service context.
-- **Reflect:** reason over the incident and available memories, distinguishing evidence from hypotheses.
+- **Retain:** store incident postmortems, verified root causes, resolution steps and runbook guidance.
+- **Recall:** retrieve historical incidents relevant to current symptoms, dependencies and service context.
+- **Reflect:** reason over stored experience and the new incident, distinguishing historical evidence from current hypotheses.
 
-Sentinel displays recalled memory items alongside the generated assessment so responders can inspect the historical evidence.
+Sentinel shows raw Recall results and Reflect's cited sources so engineers can inspect why a precedent was considered relevant.
 
 ## Architecture
 
 ```text
-Responder
-   |
-   v
-Streamlit UI (app.py)
-   |
-   +---- Incident analysis ----> Hindsight Recall ----> Retrieved memories
-   |                                  |
-   |                                  v
-   |                            Hindsight Reflect ----> Triage assessment
-   |
-   +---- Verified postmortem --> Hindsight Retain ----> Incident memory bank
+Engineer describes incident
+          |
+          v
+     Sentinel UI
+          |
+          +---- Hindsight Recall ----> Visible historical evidence
+          |
+          +---- Hindsight Reflect --> Evidence-led incident brief
+          |
+          v
+Engineer verifies the resolution
+          |
+          v
+     Hindsight Retain -----------> Persistent operational memory
 ```
 
-Hindsight Cloud handles the memory operations. The app does not contain a separate local incident-memory database or a hard-coded diagnosis engine.
+Reflect performs its own memory retrieval and reasoning. Sentinel also calls Recall separately so responders can inspect the raw retrieved memories alongside the synthesised assessment.
 
-## Run locally
+## Run locally (macOS)
 
 Requires Python 3.10+ and a Hindsight Cloud API key.
 
 ```bash
 git clone https://github.com/srisivakrishnamalladi/sentinel.git
 cd sentinel
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Edit `.env` and set `HINDSIGHT_API_KEY` to your key. Do not commit `.env` or paste the key into source code. The default API URL is `https://api.hindsight.ai`; the default memory bank ID is `sentinel`, matching the bank created in Hindsight Cloud.
+Open `.env` in a text editor and set `HINDSIGHT_API_KEY` to your key. The default bank ID is `sentinel`, matching the bank created in Hindsight Cloud.
 
-Start the app:
+On some macOS Python installations, point Python's TLS stack at the installed certificate bundle before starting the app:
+
+```bash
+export SSL_CERT_FILE="$(python -m certifi)"
+export REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"
+```
+
+Then launch:
 
 ```bash
 streamlit run app.py
 ```
 
+Never commit `.env`, paste the API key into source code, or submit credentials and sensitive production data to a demo memory bank.
+
 ## Demonstration flow
 
-1. Select **Retain demo incident history**. Sentinel submits three synthetic postmortems to Hindsight.
-2. Open **Analyse an incident**. Try service `checkout-api` and symptoms such as: `Checkout requests are returning 502/503. Database connection acquisition is timing out after the latest deployment.`
-3. Select **Investigate with Hindsight memory**. Inspect the actual memories returned by Hindsight Recall, then read the Hindsight Reflect assessment.
-4. Open **Record a resolution**. Enter the verified root cause and fix. Sentinel retains the resolution in the same Hindsight bank.
-5. Re-run an investigation and show that the newly retained operational knowledge can be retrieved.
+1. Open Sentinel and confirm the sidebar says **Hindsight connected**.
+2. Select **Retain demo incident history** once. Sentinel stores four synthetic postmortems in the Hindsight bank.
+3. Open **Investigate**. Use service `checkout-api`, severity `SEV-2`, and symptoms: `Checkout requests are returning HTTP 502/503. Database connection acquisition is timing out shortly after the latest deployment.`
+4. Select **Investigate with operational memory**. Inspect the raw Recall results and the Reflect incident brief.
+5. Change the symptoms to mention payment-provider 429 responses and worker saturation. Compare the evidence: the demo history contains a different checkout 503 incident with a different root cause.
+6. Open **Record verified resolution**. Enter a human-confirmed cause, fix and verification evidence. Confirm the verification checkbox and retain the postmortem.
+7. Investigate again to show that the new resolution is available as future operational experience.
+
+See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the narrated walkthrough.
 
 ## Environment variables
 
@@ -69,17 +86,26 @@ streamlit run app.py
 | `HINDSIGHT_BASE_URL` | Hindsight API endpoint | `https://api.hindsight.ai` |
 | `HINDSIGHT_BANK_ID` | Hindsight memory bank ID | `sentinel` |
 
+## Tests
+
+Run the prompt and synthetic-data tests:
+
+```bash
+python -m pip install -r requirements-dev.txt
+pytest -q
+```
+
 ## Safety and limitations
 
 - Use synthetic or sanitised incident details. Never submit credentials, tokens, customer records or other sensitive production data.
-- Treat recommendations as hypotheses until validated against telemetry and approved runbooks.
-- This prototype provides memory-backed investigation and postmortem retention; it does not integrate with live observability, ticketing, paging or deployment systems.
-- Hindsight API availability, account configuration and usage limits apply.
+- Historical similarity is not proof of the current root cause.
+- Recommendations are hypotheses until validated against telemetry and approved runbooks.
+- Sentinel does not integrate with live observability, ticketing, paging or deployment systems.
+- Sentinel never executes remediation commands.
 
 ## Built with
 
-- Python
-- Streamlit
+- Python and Streamlit
 - Hindsight Python SDK (`hindsight-client`)
 
 ## References
@@ -87,4 +113,4 @@ streamlit run app.py
 - [Hindsight Python SDK](https://docs.hindsight.ai/cloud/python-sdk/)
 - [Hindsight API integration](https://docs.hindsight.ai/cloud/api-integration/)
 - [Hindsight Retain](https://docs.hindsight.ai/cloud/retain/)
-- [Hindsight Reflect](https://hindsight.ai/oss/developer/api/reflect)
+- [Hindsight Reflect](https://docs.hindsight.ai/cloud/reflect/)
