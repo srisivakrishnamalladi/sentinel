@@ -75,7 +75,7 @@ Never commit `.env`, paste API keys into source code, or submit credentials and 
 ## Demonstration flow
 
 1. Open Sentinel and confirm the sidebar says **Hindsight memory connected** and **Groq reasoning engine configured**.
-2. The demo history has already been retained in the Hindsight bank. Do not seed it again unless intentionally resetting the demo bank.
+2. In a fresh Hindsight bank, select **Retain demo incident history** once. The prepared demo bank is already seeded; do not click again in that bank.
 3. Open **Investigate**. Use service `checkout-api`, severity `SEV-2`, and symptoms: `Checkout requests are returning HTTP 502/503. Database connection acquisition is timing out shortly after the latest deployment.`
 4. Select **Launch Sentinel investigation**. Watch the agent activity panel: the model chooses a semantic memory query, reviews the returned precedents and may request further synthesis before writing its brief.
 5. Change the symptoms to mention payment-provider 429 responses and worker saturation. Compare the evidence: the demo history contains a different checkout failure mode with a different root cause.
