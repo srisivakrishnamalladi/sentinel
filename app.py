@@ -584,27 +584,33 @@ st.markdown(
       *, *::before, *::after { transition-duration: .01ms !important; }
     }
 
-    /* Fix contrast for single-line text inputs in newer Streamlit/BaseWeb builds. */
+    /* High-contrast text inputs: use a light field with dark, readable text.
+       Target the native input itself because BaseWeb may paint its own white surface. */
     [data-testid="stTextInput"] [data-baseweb="input"],
-    [data-testid="stTextInput"] [data-baseweb="input"] > div {
-      background: rgba(8, 15, 29, .92) !important;
-      background-color: rgba(8, 15, 29, .92) !important;
-      border: 1px solid rgba(201, 216, 255, .30) !important;
-      border-radius: 13px !important;
-    }
+    [data-testid="stTextInput"] [data-baseweb="input"] > div,
     [data-testid="stTextInput"] input,
-    [data-testid="stTextInput"] input:focus {
-      background: transparent !important;
-      background-color: transparent !important;
-      color: #F4F7FF !important;
-      -webkit-text-fill-color: #F4F7FF !important;
-      caret-color: #B7C5FF !important;
+    [data-testid="stTextInput"] input:focus,
+    [data-testid="stTextInput"] input:hover {
+      background: #FFFFFF !important;
+      background-color: #FFFFFF !important;
+      color: #202A3A !important;
+      -webkit-text-fill-color: #202A3A !important;
+      caret-color: #344D86 !important;
       opacity: 1 !important;
+      border-radius: 10px !important;
     }
     [data-testid="stTextInput"] input::placeholder {
-      color: #AAB8D0 !important;
-      -webkit-text-fill-color: #AAB8D0 !important;
+      color: #68758A !important;
+      -webkit-text-fill-color: #68758A !important;
       opacity: 1 !important;
+    }
+    [data-testid="stTextInput"] [data-baseweb="input"] > div {
+      border: 1px solid rgba(201, 216, 255, .55) !important;
+      box-shadow: none !important;
+    }
+    [data-testid="stTextInput"] [data-baseweb="input"] > div:focus-within {
+      border-color: #647FE9 !important;
+      box-shadow: 0 0 0 3px rgba(100, 127, 233, .20) !important;
     }
 
     /* Download buttons use a separate Streamlit component from regular buttons. */
