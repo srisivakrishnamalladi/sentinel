@@ -157,6 +157,37 @@ def save_product(
     return product_id
 
 
+
+def validate_product_service_selection(
+    products: dict[str, dict[str, Any]],
+    product_id: str | None,
+    service_name: str | None,
+) -> str | None:
+    """Return a user-facing error when an incident lacks a valid mapped service."""
+    if not products:
+        return "Connect an application in Software connections before starting an investigation."
+
+    product_key = (product_id or "").strip()
+    product = products.get(product_key)
+    if product is None:
+        return "Select an application from the connected product inventory."
+
+    services = product.get("services")
+    if not isinstance(services, dict) or not services:
+        product_name = str(product.get("name") or product_key)
+        return (
+            f"No services are mapped to {product_name}. Add at least one service "
+            "in Software connections before investigating."
+        )
+
+    selected_service = (service_name or "").strip()
+    if not selected_service:
+        return "Select the affected service before starting the investigation."
+    if selected_service not in services:
+        return "Choose a service listed under the selected application."
+
+    return None
+
 def get_product_service_mapping(
     product_id: str,
     service_name: str,

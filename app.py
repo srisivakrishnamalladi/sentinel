@@ -15,7 +15,13 @@ from sentinel.agent import DEFAULT_MODEL, run_investigation_agent
 from sentinel.prompts import format_incident
 from sentinel.sample_data import ADDITIONAL_DEMO_INCIDENTS, DEMO_INCIDENTS
 from sentinel.integrations.github import GitHubIntegrationError, GitHubRepositoryClient
-from sentinel.software_catalog import get_product_service_mapping, load_products, save_product, suggest_product_name
+from sentinel.software_catalog import (
+    get_product_service_mapping,
+    load_products,
+    save_product,
+    suggest_product_name,
+    validate_product_service_selection,
+)
 from sentinel.report_generator import generate_incident_report
 
 load_dotenv()
@@ -1293,6 +1299,7 @@ with analysis_tab:
     selected_product_id = None
     selected_product_name = "Not selected"
     service_options = []
+    service = ""
     if available_products:
         product_ids = sorted(
             available_products,
@@ -1308,26 +1315,29 @@ with analysis_tab:
         selected_product_name = selected_product.get("name", selected_product_id)
         service_options = sorted((selected_product.get("services") or {}).keys())
         if service_options:
-            service = st.selectbox(
-                "Which part of the application is affected? (optional)",
-                ["Not sure"] + service_options,
+            service_choice = st.selectbox(
+                "Which service is affected?",
+                ["Select a service"] + service_options,
                 key=f"incident_service_{selected_product_id}",
-                help="Choose the closest match if you know it. Select 'Not sure' if you do not.",
+                help="Choose the service experiencing the problem. Only services mapped to this application are listed.",
             )
+            service = service_choice if service_choice in service_options else ""
         else:
-            service = st.text_input(
-                "Which part of the application is affected? (optional)",
-                key=f"incident_service_manual_{selected_product_id}",
-                placeholder="e.g. checkout, sign-in, payments",
+            st.warning(
+                f"No services are mapped to {selected_product_name}. Add at least one service "
+                "in Software connections before starting an investigation."
             )
-            st.caption("You can leave this blank and describe what is happening below.")
     else:
-        service = st.text_input(
-            "Which part of the application is affected? (optional)",
-            value="",
-            placeholder="e.g. checkout, sign-in, payments",
-            help="A feature name is enough. You do not need to know an internal service name.",
+        st.info(
+            "No applications are connected yet. Open Software connections, add an application "
+            "and map its services before starting an investigation."
         )
+
+    service_selection_error = validate_product_service_selection(
+        available_products, selected_product_id, service
+    )
+    if available_products and service_selection_error and service_options:
+        st.caption(service_selection_error)
 
     with st.form("incident_form"):
         top_b, top_c = st.columns([1, 1])
@@ -1363,17 +1373,23 @@ with analysis_tab:
             "Investigate this problem",
             type="primary",
             use_container_width=True,
+            disabled=service_selection_error is not None,
         )
 
     if submitted:
-        if not connected:
+        service_selection_error = validate_product_service_selection(
+            available_products, selected_product_id, service
+        )
+        if service_selection_error:
+            st.error(service_selection_error)
+        elif not connected:
             st.error("Hindsight is not connected.")
         elif not symptoms.strip():
             st.error("Please describe what is happening before starting the investigation.")
         else:
             incident = {
                 "product": selected_product_name,
-                "service": service.strip() if service and service.strip() and service != "Not sure" else "Not specified",
+                "service": service,
                 "severity": severity,
                 "symptoms": symptoms.strip(),
                 "recent_changes": recent_changes.strip() or "Not provided",
@@ -1387,10 +1403,8 @@ with analysis_tab:
                         repository_context = ""
                         repository_inspection = None
                         repository_inspection_error = None
-                        service_mapping = (
-                            get_product_service_mapping(selected_product_id, incident["service"])
-                            if selected_product_id and incident["service"] != "Not specified"
-                            else None
+                        service_mapping = get_product_service_mapping(
+                            selected_product_id, incident["service"]
                         )
                         if service_mapping:
                             try:

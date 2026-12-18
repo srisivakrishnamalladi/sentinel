@@ -111,3 +111,32 @@ def test_product_rejects_bad_service_identifier_and_path(tmp_path):
             tmp_path / "products.json",
             tmp_path / "services.json",
         )
+
+
+
+def test_incident_intake_requires_a_connected_application_and_mapped_service():
+    from sentinel.software_catalog import validate_product_service_selection
+
+    assert validate_product_service_selection({}, None, None) is not None
+
+    products = {
+        "shop": {"name": "Shop", "services": {}},
+        "store": {"name": "Store", "services": {"checkout-api": {"component_path": "checkout"}}},
+    }
+
+    assert "Select an application" in validate_product_service_selection(products, None, None)
+    assert "No services are mapped" in validate_product_service_selection(products, "shop", None)
+    assert "Select the affected service" in validate_product_service_selection(products, "store", None)
+    assert "Choose a service listed" in validate_product_service_selection(products, "store", "unknown-api")
+    assert validate_product_service_selection(products, "store", "checkout-api") is None
+
+
+def test_incident_intake_does_not_accept_a_service_from_another_application():
+    from sentinel.software_catalog import validate_product_service_selection
+
+    products = {
+        "payments": {"name": "Payments", "services": {"payments-api": {}}},
+        "store": {"name": "Store", "services": {"checkout-api": {}}},
+    }
+
+    assert validate_product_service_selection(products, "store", "payments-api") is not None
