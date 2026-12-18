@@ -6,14 +6,14 @@ from typing import Any
 def format_incident(incident: dict[str, Any]) -> str:
     """Turn a resolved postmortem into a detailed, searchable memory narrative."""
     return (
-        f"Resolved production incident {incident['incident_id']} affected "
-        f"{incident['service']} at severity {incident['severity']}. "
-        f"Observed symptoms: {incident['symptoms']} "
-        f"Customer or operational impact: {incident['impact']} "
-        f"Verified root cause: {incident['root_cause']} "
-        f"Resolution performed: {incident['resolution']} "
-        f"Prevention and follow-up: {incident['prevention']} "
-        f"Related runbook guidance: {incident['runbook']}"
+        f"Fictional example incident {incident['incident_id']} affected "
+        f"{incident['service']} (severity {incident['severity']}). "
+        f"What people reported: {incident['symptoms']} "
+        f"Impact: {incident['impact']} "
+        f"What the investigation confirmed: {incident['root_cause']} "
+        f"How the team restored service: {incident['resolution']} "
+        f"What changed to reduce the chance of a repeat: {incident['prevention']} "
+        f"Useful checks for a future responder: {incident['runbook']}"
     )
 
 

@@ -13,7 +13,7 @@ from ollama import AsyncClient
 
 from sentinel.agent import DEFAULT_MODEL, run_investigation_agent
 from sentinel.prompts import format_incident
-from sentinel.sample_data import DEMO_INCIDENTS
+from sentinel.sample_data import ADDITIONAL_DEMO_INCIDENTS, DEMO_INCIDENTS
 from sentinel.integrations.github import GitHubIntegrationError, GitHubRepositoryClient
 from sentinel.software_catalog import get_product_service_mapping, load_products, save_product, suggest_product_name
 from sentinel.report_generator import generate_incident_report
@@ -25,6 +25,13 @@ BANK_ID = os.getenv("HINDSIGHT_BANK_ID", "sentinel").strip()
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip()
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+
+SEVERITY_LABELS = {
+    "SEV-1": "Critical — the application is unavailable for most people",
+    "SEV-2": "High — an important feature is broken for many people",
+    "SEV-3": "Moderate — some people or features are affected",
+    "SEV-4": "Low — a minor issue; most work can continue",
+}
 
 
 def value_of(obj: Any, key: str, default: Any = None) -> Any:
@@ -94,6 +101,38 @@ async def _retain_demo_incidents(api_key: str, base_url: str, bank_id: str) -> i
                     "status": "resolved",
                     "source": "sentinel_synthetic_demo",
                 },
+            )
+            retained += 1
+    finally:
+        await client.aclose()
+    return retained
+
+
+async def _retain_additional_demo_incidents(api_key: str, base_url: str, bank_id: str) -> int:
+    """Add the expanded fictional sample set using stable, replaceable document IDs."""
+    client = Hindsight(base_url=base_url, api_key=api_key, timeout=90.0)
+    retained = 0
+    try:
+        for incident in ADDITIONAL_DEMO_INCIDENTS:
+            incident_id = str(incident["incident_id"])
+            await client.aretain(
+                bank_id=bank_id,
+                content=format_incident(incident),
+                context=(
+                    "Fictional Sentinel demonstration postmortem. The initial description is "
+                    "written in everyday language, while the confirmed cause, resolution and "
+                    "diagnostic checks preserve the technical detail of the synthetic example."
+                ),
+                document_id=f"sentinel-demo-v2-{incident_id.lower()}",
+                metadata={
+                    "incident_id": incident_id,
+                    "service": incident["service"],
+                    "severity": incident["severity"],
+                    "status": "resolved",
+                    "source": "sentinel_synthetic_demo_v2",
+                },
+                tags=["sentinel:synthetic-demo", "sentinel:synthetic-demo:v2", f"sentinel:incident:{incident_id.lower()}"],
+                update_mode="replace",
             )
             retained += 1
     finally:
@@ -1039,40 +1078,63 @@ k3.metric("Memory records", memory_total if memory_total is not None else "—")
 
 if connected:
     with st.container(border=True):
-        st.markdown("### Initialise Sentinel's incident knowledge")
+        st.markdown("### Sample incident history")
         st.write(
-            "Load four fictional postmortems into your Hindsight bank. They cover database "
-            "pool exhaustion, upstream payment rate limiting, cache stampedes and queue poison messages."
+            "Sentinel uses fictional past incidents to demonstrate how it learns from previous problems. "
+            "The starter set contains four examples. You can add eight more written in everyday language."
         )
-        already_seeded = st.session_state.get("demo_seeded_this_session", False) or (memory_total is not None and memory_total > 0)
+        already_seeded = st.session_state.get("demo_seeded_this_session", False) or (
+            memory_total is not None and memory_total > 0
+        )
         seed_col, seed_note = st.columns([1, 2], vertical_alignment="center")
         with seed_col:
             seed_clicked = st.button(
-                "Retain demo incident history",
+                "Load 4 starter examples",
                 type="secondary",
                 disabled=already_seeded,
                 use_container_width=True,
             )
         with seed_note:
             st.caption(
-                "Synthetic data only. A non-empty bank is protected from repeat seeding; use a fresh bank ID to initialise a new demo dataset."
+                "Use this only for a new, empty memory bank. Your existing memories are left untouched."
             )
         if seed_clicked:
             try:
-                with st.spinner("Retaining incident postmortems in Hindsight…"):
-                    retained = run_async(
-                        _retain_demo_incidents, api_key, BASE_URL, BANK_ID
-                    )
+                with st.spinner("Adding the starter examples to Sentinel's memory…"):
+                    retained = run_async(_retain_demo_incidents, api_key, BASE_URL, BANK_ID)
                 st.session_state["demo_seeded_this_session"] = True
-                st.success(f"{retained} synthetic incident postmortems retained in Hindsight.")
+                st.success(f"Added {retained} fictional starter examples.")
                 st.rerun()
             except Exception as exc:
                 st.error(
-                    f"Incident retention failed: {exc}. Check the Hindsight bank before retrying "
-                    "to avoid duplicate memories if the request partially completed."
+                    f"Could not add the starter examples: {exc}. Check the memory bank before retrying."
                 )
 
-    st.write("")
+        more_col, more_note = st.columns([1, 2], vertical_alignment="center")
+        with more_col:
+            more_clicked = st.button(
+                "Add 8 more examples",
+                type="primary",
+                disabled=st.session_state.get("demo_v2_seeded_this_session", False),
+                use_container_width=True,
+            )
+        with more_note:
+            st.caption(
+                "These examples describe problems in everyday language. Re-running this action "
+                "updates the same sample records rather than creating new copies."
+            )
+        if more_clicked:
+            try:
+                with st.spinner("Adding eight more fictional incident examples…"):
+                    retained = run_async(
+                        _retain_additional_demo_incidents, api_key, BASE_URL, BANK_ID
+                    )
+                st.session_state["demo_v2_seeded_this_session"] = True
+                st.success(f"Added or refreshed {retained} additional fictional examples.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Could not add the additional examples: {exc}. You can safely retry.")
+
 
 software_tab, analysis_tab, resolution_tab, architecture_tab = st.tabs(
     ["🧩 Software connections", "🔎 Investigate", "🧠 Incident knowledge", "⚙️ Architecture"]
@@ -1217,10 +1279,10 @@ with software_tab:
     )
 
 with analysis_tab:
-    st.markdown("### Open an incident")
+    st.markdown("### Describe a problem")
     st.caption(
-        "Choose the application first, then the affected service. Sentinel resolves that selection "
-        "to the correct repository component before investigating."
+        "Tell Sentinel what people are experiencing. Everyday language is fine; technical details are welcome "
+        "but you do not need to know the cause."
     )
     try:
         available_products = load_products()
@@ -1237,7 +1299,7 @@ with analysis_tab:
             key=lambda product_id: available_products[product_id].get("name", product_id).casefold(),
         )
         selected_product_id = st.selectbox(
-            "Product / application",
+            "Which application is affected?",
             product_ids,
             format_func=lambda product_id: available_products[product_id].get("name", product_id),
             key="incident_product",
@@ -1247,41 +1309,58 @@ with analysis_tab:
         service_options = sorted((selected_product.get("services") or {}).keys())
         if service_options:
             service = st.selectbox(
-                "Affected service",
-                service_options,
+                "Which part of the application is affected? (optional)",
+                ["Not sure"] + service_options,
                 key=f"incident_service_{selected_product_id}",
-                help="Only services mapped to the selected product are shown.",
+                help="Choose the closest match if you know it. Select 'Not sure' if you do not.",
             )
         else:
-            service = st.text_input("Affected service", key=f"incident_service_manual_{selected_product_id}")
-            st.warning("This product has no mapped services yet. Add components in Software connections.")
+            service = st.text_input(
+                "Which part of the application is affected? (optional)",
+                key=f"incident_service_manual_{selected_product_id}",
+                placeholder="e.g. checkout, sign-in, payments",
+            )
+            st.caption("You can leave this blank and describe what is happening below.")
     else:
         service = st.text_input(
-            "Affected service",
-            value="checkout-api",
-            help="Connect a product in Software connections to enable product and service selection.",
+            "Which part of the application is affected? (optional)",
+            value="",
+            placeholder="e.g. checkout, sign-in, payments",
+            help="A feature name is enough. You do not need to know an internal service name.",
         )
 
     with st.form("incident_form"):
         top_b, top_c = st.columns([1, 1])
         with top_b:
-            severity = st.selectbox("Severity", ["SEV-1", "SEV-2", "SEV-3", "SEV-4"], index=1)
+            severity = st.selectbox(
+                "How serious is the problem?",
+                ["SEV-1", "SEV-2", "SEV-3", "SEV-4"],
+                index=1,
+                format_func=lambda value: SEVERITY_LABELS[value],
+                help="Choose the closest description. Sentinel keeps the standard severity level internally.",
+            )
         with top_c:
-            incident_reference = st.text_input("Incident reference (optional)", value="INC-2026-001")
+            incident_reference = st.text_input(
+                "Ticket or incident number (optional)",
+                value="",
+                placeholder="e.g. INC-2026-001",
+            )
         symptoms = st.text_area(
-            "Symptoms and observed evidence",
+            "What is happening?",
             value=(
-                "Checkout requests are returning HTTP 502/503. Database connection acquisition "
-                "is timing out shortly after the latest deployment."
+                "Customers can add items to their basket, but checkout sometimes fails when they try to pay. "
+                "The problem began shortly after the latest update."
             ),
             height=135,
+            help="Describe what a person using the application would notice. You do not need to guess the technical cause.",
         )
         recent_changes = st.text_input(
-            "Recent changes (optional)",
-            value="Release 2.8.4 deployed 15 minutes before the errors began",
+            "Did anything change shortly before this started? (optional)",
+            value="We released an update about 15 minutes before the failures began.",
+            placeholder="e.g. We released an update, changed a setting, or connected a new service",
         )
         submitted = st.form_submit_button(
-            "Launch Sentinel investigation",
+            "Investigate this problem",
             type="primary",
             use_container_width=True,
         )
@@ -1289,14 +1368,12 @@ with analysis_tab:
     if submitted:
         if not connected:
             st.error("Hindsight is not connected.")
-        elif not service.strip() or not symptoms.strip():
-            st.error("Affected service and symptoms are required.")
-        elif available_products and selected_product_id and not service_options:
-            st.error("Map at least one service to the selected product before investigating.")
+        elif not symptoms.strip():
+            st.error("Please describe what is happening before starting the investigation.")
         else:
             incident = {
                 "product": selected_product_name,
-                "service": service.strip(),
+                "service": service.strip() if service and service.strip() and service != "Not sure" else "Not specified",
                 "severity": severity,
                 "symptoms": symptoms.strip(),
                 "recent_changes": recent_changes.strip() or "Not provided",
@@ -1306,13 +1383,13 @@ with analysis_tab:
                 st.error(ollama_error or "Ollama is not ready. Start Ollama and install the configured model.")
             else:
                 try:
-                    with st.status("Sentinel is investigating with its local reasoning model and Hindsight memory…", expanded=True) as status:
+                    with st.status("Sentinel is reviewing the problem and checking previous incidents…", expanded=True) as status:
                         repository_context = ""
                         repository_inspection = None
                         repository_inspection_error = None
                         service_mapping = (
                             get_product_service_mapping(selected_product_id, incident["service"])
-                            if selected_product_id
+                            if selected_product_id and incident["service"] != "Not specified"
                             else None
                         )
                         if service_mapping:
@@ -1371,7 +1448,7 @@ with analysis_tab:
     investigation = st.session_state.get("last_investigation")
     if investigation:
         st.divider()
-        st.markdown("### Sentinel investigation")
+        st.markdown("### Investigation findings")
 
         report_incident = st.session_state.get("last_incident", {})
         try:
@@ -1392,7 +1469,7 @@ with analysis_tab:
             st.success("Incident committed to Hindsight as provisional, unverified operational memory.")
         else:
             if st.button(
-                "Commit incident to memory",
+                "Save this investigation to memory",
                 type="primary",
                 use_container_width=True,
                 key="commit_incident_to_memory",
@@ -1431,7 +1508,7 @@ with analysis_tab:
                     "memory_status": str(investigation.get("memory_status", "unknown")),
                 }
                 try:
-                    with st.spinner("Committing the incident record to Hindsight…"):
+                    with st.spinner("Saving this investigation for future reference…"):
                         run_async(
                             _retain_investigation,
                             api_key,
@@ -1441,14 +1518,14 @@ with analysis_tab:
                             metadata,
                         )
                     st.session_state["last_investigation_commit"] = "committed"
-                    st.success("Incident committed. It is now available as provisional memory for future investigations.")
+                    st.success("Saved. Sentinel can use this investigation as unverified context in future investigations.")
                     st.rerun()
                 except Exception as exc:
-                    st.error(f"Incident commit failed: {exc}")
+                    st.error(f"Could not save this investigation: {exc}")
 
         st.caption(
-            "Commit stores the investigation and recalled evidence as unverified memory. "
-            "Sentinel does not mark a root cause or resolution as verified."
+            "Saving stores this report and the historical evidence for future reference. "
+            "It does not mark a suspected cause or fix as confirmed."
         )
         st.caption(f"Local reasoning model: {investigation.get('model', OLLAMA_MODEL)}")
         repository_inspection = investigation.get("repository_inspection")

@@ -57,3 +57,28 @@ def test_analysis_prompt_separates_memory_evidence_from_hypotheses():
     query = build_analysis_query(incident)
     assert "historical evidence" in query
     assert "Do not present a historical cause as confirmed" in query
+
+
+
+def test_additional_demo_incidents_are_unique_and_have_plain_language_symptoms():
+    from sentinel.sample_data import ADDITIONAL_DEMO_INCIDENTS
+
+    existing_ids = {item["incident_id"] for item in DEMO_INCIDENTS}
+    additional_ids = [item["incident_id"] for item in ADDITIONAL_DEMO_INCIDENTS]
+
+    assert len(ADDITIONAL_DEMO_INCIDENTS) == 8
+    assert len(additional_ids) == len(set(additional_ids))
+    assert not existing_ids.intersection(additional_ids)
+    assert all(len(item["symptoms"].split()) >= 18 for item in ADDITIONAL_DEMO_INCIDENTS)
+    assert all(item["service"] and item["root_cause"] and item["runbook"] for item in ADDITIONAL_DEMO_INCIDENTS)
+
+
+def test_formatted_demo_memory_reads_as_a_problem_report_and_preserves_technical_cause():
+    incident = DEMO_INCIDENTS[0]
+    formatted = format_incident(incident)
+
+    assert "What people reported:" in formatted
+    assert incident["symptoms"] in formatted
+    assert "What the investigation confirmed:" in formatted
+    assert incident["root_cause"] in formatted
+    assert "Useful checks for a future responder:" in formatted

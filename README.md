@@ -19,7 +19,7 @@ The LLM controls a bounded tool-use loop. It chooses focused natural-language me
 ## Architecture
 
 ```text
-Engineer describes incident
+Responder describes the problem in everyday language
           |
           v
     Local Ollama model
@@ -87,8 +87,8 @@ Never commit `.env` or submit credentials and sensitive production data to the d
 ## Demonstration flow
 
 1. Open Sentinel and confirm **Hindsight memory connected** and **Ollama local model ready** in the sidebar.
-2. The prepared Hindsight bank already contains the demo memories. Do not click **Retain demo incident history** again.
-3. Open **Investigate**. Use service `checkout-api`, severity `SEV-2`, and symptoms: `Checkout requests are returning HTTP 502/503. Database connection acquisition is timing out shortly after the latest deployment.`
+2. The prepared Hindsight bank contains four starter examples. The **Sample incident history** panel can add eight more fictional examples; the additional set uses stable document IDs so it can be safely refreshed.
+3. Open **Investigate**. Describe the problem in everyday language, for example: `Customers can add items to their basket, but checkout sometimes fails when they try to pay. The problem began shortly after the latest update.` Choose the closest severity description. You do not need to know an internal service name.
 4. Select **Launch Sentinel investigation**. Watch the agent activity panel: the local model chooses a semantic memory query, inspects historical precedents and can ask a narrower follow-up search before writing its brief.
 5. Change the symptoms to mention payment-provider 429 responses and worker saturation. Compare the agent's selected query and the retrieved incident with the first investigation.
 6. Open **Record verified resolution**. Enter a human-confirmed cause, fix and verification evidence. Confirm the verification checkbox and retain the postmortem.
