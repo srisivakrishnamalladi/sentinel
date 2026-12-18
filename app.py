@@ -927,6 +927,18 @@ st.markdown(
     }
     [data-testid="stSpinner"] { color: #2456B8 !important; }
     
+
+    /* Remove inherited inset highlight rules that render as stray horizontal lines. */
+    [data-testid="stAlert"],
+    [data-testid="stAlert"] > div,
+    [data-testid="stAlert"] [data-testid="stMarkdownContainer"],
+    [data-testid="stAlert"] * {
+      box-shadow: none !important;
+    }
+    [data-testid="stAlert"] hr,
+    [data-testid="stAlert"] [role="separator"] {
+      display: none !important;
+    }
     </style>
     """,
     unsafe_allow_html=True,
