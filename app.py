@@ -16,6 +16,7 @@ from sentinel.prompts import format_incident
 from sentinel.sample_data import DEMO_INCIDENTS
 from sentinel.integrations.github import GitHubIntegrationError, GitHubRepositoryClient
 from sentinel.software_catalog import get_product_service_mapping, load_products, save_product, suggest_product_name
+from sentinel.report_generator import generate_incident_report
 
 load_dotenv()
 
@@ -1014,6 +1015,20 @@ with analysis_tab:
     if investigation:
         st.divider()
         st.markdown("### Sentinel investigation")
+
+        report_incident = st.session_state.get("last_incident", {})
+        try:
+            report_pdf = generate_incident_report(report_incident, investigation)
+            st.download_button(
+                label="Download investigation report (PDF)",
+                data=report_pdf,
+                file_name="sentinel_incident_report.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+                key="download_sentinel_incident_report",
+            )
+        except Exception as exc:
+            st.error(f"Could not generate the investigation PDF: {exc}")
         st.caption(f"Local reasoning model: {investigation.get('model', OLLAMA_MODEL)}")
         repository_inspection = investigation.get("repository_inspection")
         if repository_inspection:
