@@ -796,7 +796,7 @@ if connected:
     st.write("")
 
 software_tab, analysis_tab, resolution_tab, architecture_tab = st.tabs(
-    ["🧩 Software connections", "🔎 Investigate", "🧠 Record verified resolution", "⚙️ Architecture"]
+    ["🧩 Software connections", "🔎 Investigate", "🧠 Incident knowledge", "⚙️ Architecture"]
 )
 
 with software_tab:
@@ -1331,8 +1331,10 @@ with architecture_tab:
         **Compare** — the local model evaluates the recalled incidents against the active report,
         explaining similarities, differences and hypotheses that still need current telemetry.
 
-        **Learn** — once responders verify a fix, Sentinel retains the resolution so future
-        investigations can use that operational experience.
+        **Commit** — responders can commit a completed investigation with one click. Sentinel
+        retains the incident report, local analysis and recalled evidence as provisional,
+        explicitly unverified operational memory. A verified resolution requires a trusted
+        recovery signal; the prototype does not infer verification from the model's answer.
 
         **Discover** — connect a GitHub repository with read-only access. Sentinel inspects project
         manifests, proposes component directories, and waits for an engineer to confirm the mapping
@@ -1348,7 +1350,7 @@ with architecture_tab:
         "Incident report → Local Ollama reasoning agent → selects memory searches\n"
         "                         └→ Hindsight Recall → Retrieved precedents\n"
         "Local model compares evidence → incident brief for human responders\n"
-        "Verified postmortem ───────→ Hindsight Retain → Operational memory",
+        "Commit incident ──────────→ Hindsight Retain → Provisional memory (unverified)",
         language="text",
     )
     st.info(
