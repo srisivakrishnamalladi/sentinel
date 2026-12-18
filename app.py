@@ -583,6 +583,53 @@ st.markdown(
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition-duration: .01ms !important; }
     }
+
+    /* Fix contrast for single-line text inputs in newer Streamlit/BaseWeb builds. */
+    [data-testid="stTextInput"] [data-baseweb="input"],
+    [data-testid="stTextInput"] [data-baseweb="input"] > div {
+      background: rgba(8, 15, 29, .92) !important;
+      background-color: rgba(8, 15, 29, .92) !important;
+      border: 1px solid rgba(201, 216, 255, .30) !important;
+      border-radius: 13px !important;
+    }
+    [data-testid="stTextInput"] input,
+    [data-testid="stTextInput"] input:focus {
+      background: transparent !important;
+      background-color: transparent !important;
+      color: #F4F7FF !important;
+      -webkit-text-fill-color: #F4F7FF !important;
+      caret-color: #B7C5FF !important;
+      opacity: 1 !important;
+    }
+    [data-testid="stTextInput"] input::placeholder {
+      color: #AAB8D0 !important;
+      -webkit-text-fill-color: #AAB8D0 !important;
+      opacity: 1 !important;
+    }
+
+    /* Download buttons use a separate Streamlit component from regular buttons. */
+    [data-testid="stDownloadButton"] button {
+      min-height: 2.65rem !important;
+      border-radius: 13px !important;
+      border: 1px solid rgba(202, 215, 255, .48) !important;
+      background: linear-gradient(135deg, #8298FF, #647FE9 58%, #5B9EA8) !important;
+      color: #FFFFFF !important;
+      -webkit-text-fill-color: #FFFFFF !important;
+      opacity: 1 !important;
+      box-shadow: 0 8px 22px rgba(91, 119, 226, .28), inset 0 1px 0 rgba(255, 255, 255, .34) !important;
+    }
+    [data-testid="stDownloadButton"] button *,
+    [data-testid="stDownloadButton"] button p,
+    [data-testid="stDownloadButton"] button span {
+      color: #FFFFFF !important;
+      -webkit-text-fill-color: #FFFFFF !important;
+      opacity: 1 !important;
+    }
+    [data-testid="stDownloadButton"] button:hover {
+      background: linear-gradient(135deg, #94A7FF, #718AF0 58%, #68ACB6) !important;
+      transform: translateY(-1px);
+      box-shadow: 0 11px 28px rgba(91, 119, 226, .36), inset 0 1px 0 rgba(255, 255, 255, .40) !important;
+    }
     </style>
     """,
     unsafe_allow_html=True,
