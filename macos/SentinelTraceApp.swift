@@ -236,7 +236,7 @@ private struct BootError: Error {
 private struct MainView: View {
     @ObservedObject var launcher: Launcher
     @State private var appear = false
-    private let cream = Color(red: 253/255, green: 249/255, blue: 244/255)
+    private let cream = Color(red: 253.0/255.0, green: 249.0/255.0, blue: 244.0/255.0)
 
     var body: some View {
         Group {
@@ -272,11 +272,11 @@ private struct MainView: View {
             }
             Text("Sentinel Trace").font(.system(size: 25, weight: .semibold, design: .rounded))
                 .tracking(-0.7)
-                .foregroundStyle(Color(red: 23/255, green: 25/255, blue: 29/255))
+                .foregroundStyle(Color(red: 23.0/255.0, green: 25.0/255.0, blue: 29.0/255.0))
                 .opacity(appear ? 1 : 0)
                 .animation(.easeOut(duration: 0.7).delay(0.12), value: appear)
             ProgressView().controlSize(.small)
-                .tint(Color(red: 36/255, green: 86/255, blue: 184/255))
+                .tint(Color(red: 36.0/255.0, green: 86.0/255.0, blue: 184.0/255.0))
                 .padding(.top, 10)
             Text(launcher.status).font(.system(size: 12)).foregroundStyle(.secondary)
         }
@@ -290,7 +290,7 @@ private struct WebView: NSViewRepresentable {
     let url: URL
     func makeNSView(context: Context) -> WKWebView {
         let view = WKWebView()
-        view.setValue(false, forKey: "drawsBackground")
+        view.underPageBackgroundColor = NSColor(calibratedRed: 253.0/255.0, green: 249.0/255.0, blue: 244.0/255.0, alpha: 1.0)
         view.load(URLRequest(url: url))
         return view
     }
@@ -311,7 +311,7 @@ private final class Delegate: NSObject, NSApplicationDelegate {
         w.titlebarAppearsTransparent = true
         w.minSize = NSSize(width:1060,height:720)
         w.center()
-        w.backgroundColor = NSColor(calibratedRed:253/255,green:249/255,blue:244/255,alpha:1)
+        w.backgroundColor = NSColor(calibratedRed:253.0/255.0,green:249.0/255.0,blue:244.0/255.0,alpha:1.0)
         w.contentView = NSHostingView(rootView: MainView(launcher: launcher))
         window = w
         w.makeKeyAndOrderFront(nil)
