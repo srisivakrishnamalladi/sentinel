@@ -9,6 +9,7 @@ private enum Phase: Equatable { case starting, ready(URL), failed(String) }
 private final class Launcher: ObservableObject {
     @Published var phase: Phase = .starting
     @Published var status = "Preparing your workspace…"
+    @Published var appear = false
     private var backend: Process?
     private var ollama: Process?
     private var busy = false
@@ -17,6 +18,7 @@ private final class Launcher: ObservableObject {
         guard !busy else { return }
         busy = true
         phase = .starting
+        appear = false
         Task { await boot() }
     }
 
@@ -235,7 +237,6 @@ private struct BootError: Error {
 
 private struct MainView: View {
     @ObservedObject var launcher: Launcher
-    @State private var appear = false
     private let cream = Color(red: 253.0/255.0, green: 249.0/255.0, blue: 244.0/255.0)
 
     var body: some View {
@@ -266,14 +267,14 @@ private struct MainView: View {
                let image = NSImage(contentsOf: file) {
                 Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
                     .frame(width: 154, height: 154)
-                    .scaleEffect(appear ? 1 : 0.88)
-                    .opacity(appear ? 1 : 0)
+                    .scaleEffect(launcher.appear ? 1 : 0.88)
+                    .opacity(launcher.appear ? 1 : 0)
                     .animation(.easeOut(duration: 0.9), value: appear)
             }
             Text("Sentinel Trace").font(.system(size: 25, weight: .semibold, design: .rounded))
                 .tracking(-0.7)
                 .foregroundStyle(Color(red: 23.0/255.0, green: 25.0/255.0, blue: 29.0/255.0))
-                .opacity(appear ? 1 : 0)
+                .opacity(launcher.appear ? 1 : 0)
                 .animation(.easeOut(duration: 0.7).delay(0.12), value: appear)
             ProgressView().controlSize(.small)
                 .tint(Color(red: 36.0/255.0, green: 86.0/255.0, blue: 184.0/255.0))
@@ -282,7 +283,7 @@ private struct MainView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(cream)
-        .onAppear { withAnimation(.easeOut(duration: 0.9)) { appear = true } }
+        .onAppear { launcher.appear = true }
     }
 }
 
