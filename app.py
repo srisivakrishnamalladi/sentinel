@@ -101,6 +101,30 @@ async def _retain_demo_incidents(api_key: str, base_url: str, bank_id: str) -> i
     return retained
 
 
+async def _retain_investigation(
+    api_key: str,
+    base_url: str,
+    bank_id: str,
+    narrative: str,
+    metadata: dict[str, str],
+) -> None:
+    """Retain an investigated incident as provisional, explicitly unverified memory."""
+    client = Hindsight(base_url=base_url, api_key=api_key, timeout=90.0)
+    try:
+        await client.aretain(
+            bank_id=bank_id,
+            content=narrative,
+            context=(
+                "Sentinel incident investigation record. This captures responder observations, "
+                "AI analysis and historical evidence for future recall. The active incident's "
+                "root cause and resolution are NOT verified unless explicitly stated otherwise."
+            ),
+            metadata=metadata,
+        )
+    finally:
+        await client.aclose()
+
+
 async def _retain_resolution(
     api_key: str,
     base_url: str,
@@ -1061,6 +1085,7 @@ with analysis_tab:
                         )
                     st.session_state["last_incident"] = incident
                     st.session_state["last_investigation"] = result
+                    st.session_state.pop("last_investigation_commit", None)
                 except Exception as exc:
                     st.error(f"Investigation failed: {exc}")
 
@@ -1082,6 +1107,70 @@ with analysis_tab:
             )
         except Exception as exc:
             st.error(f"Could not generate the investigation PDF: {exc}")
+
+        commit_status = st.session_state.get("last_investigation_commit")
+        if commit_status == "committed":
+            st.success("Incident committed to Hindsight as provisional, unverified operational memory.")
+        else:
+            if st.button(
+                "Commit incident to memory",
+                type="primary",
+                use_container_width=True,
+                key="commit_incident_to_memory",
+                disabled=not connected,
+            ):
+                incident_record = st.session_state.get("last_incident", {})
+                recalled = investigation.get("memories", []) or []
+                memory_evidence = "\n".join(
+                    f"- {item.get('text', '')}" for item in recalled
+                ) or "- No historical memories were recalled."
+                narrative = (
+                    "SENTINEL INCIDENT INVESTIGATION — PROVISIONAL / UNVERIFIED\n\n"
+                    f"Incident reference: {incident_record.get('incident_reference', 'Not provided')}\n"
+                    f"Product: {incident_record.get('product', 'Not specified')}\n"
+                    f"Service: {incident_record.get('service', 'Not specified')}\n"
+                    f"Severity: {incident_record.get('severity', 'Not specified')}\n"
+                    f"Observed symptoms: {incident_record.get('symptoms', 'Not provided')}\n"
+                    f"Recent changes: {incident_record.get('recent_changes', 'Not provided')}\n\n"
+                    "Sentinel investigation brief:\n"
+                    f"{investigation.get('answer', 'No investigation brief was produced.')}\n\n"
+                    "Historical memory evidence recalled during this investigation:\n"
+                    f"{memory_evidence}\n\n"
+                    "Verification status: UNVERIFIED. This record contains an investigation and "
+                    "hypotheses, not a confirmed root cause or proven resolution. Update the "
+                    "operational record only after recovery and root cause are verified."
+                )
+                incident_ref = str(incident_record.get("incident_reference", "Not provided"))
+                metadata = {
+                    "incident_id": incident_ref,
+                    "product": str(incident_record.get("product", "Not specified")),
+                    "service": str(incident_record.get("service", "Not specified")),
+                    "severity": str(incident_record.get("severity", "Not specified")),
+                    "status": "investigated_unverified",
+                    "root_cause_status": "unverified",
+                    "source": "sentinel_incident_commit",
+                    "memory_status": str(investigation.get("memory_status", "unknown")),
+                }
+                try:
+                    with st.spinner("Committing the incident record to Hindsight…"):
+                        run_async(
+                            _retain_investigation,
+                            api_key,
+                            BASE_URL,
+                            BANK_ID,
+                            narrative,
+                            metadata,
+                        )
+                    st.session_state["last_investigation_commit"] = "committed"
+                    st.success("Incident committed. It is now available as provisional memory for future investigations.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Incident commit failed: {exc}")
+
+        st.caption(
+            "Commit stores the investigation and recalled evidence as unverified memory. "
+            "Sentinel does not mark a root cause or resolution as verified."
+        )
         st.caption(f"Local reasoning model: {investigation.get('model', OLLAMA_MODEL)}")
         repository_inspection = investigation.get("repository_inspection")
         if repository_inspection:
@@ -1208,68 +1297,23 @@ with analysis_tab:
         )
 
 with resolution_tab:
-    st.markdown("### Add verified operational knowledge")
-    st.caption("Only record a root cause after responders have confirmed it.")
-    last = st.session_state.get("last_incident", {})
-    with st.form("resolution_form"):
-        resolved_service = st.text_input("Affected service", value=last.get("service", ""))
-        incident_id = st.text_input(
-            "Incident ID",
-            value=last.get("incident_reference", "")
-            if last.get("incident_reference", "") != "Not provided"
-            else f"INC-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}",
-        )
-        incident_symptoms = st.text_area(
-            "Observed symptoms",
-            value=last.get("symptoms", ""),
-            height=80,
-        )
-        root_cause = st.text_area("Verified root cause", height=90)
-        resolution = st.text_area("Resolution performed", height=90)
-        validation = st.text_area("How was recovery verified?", height=70)
-        prevention = st.text_area("Prevention / follow-up", height=70)
-        verified = st.checkbox("I confirm this root cause and resolution have been verified by the response team.")
-        save = st.form_submit_button(
-            "Retain verified resolution in Hindsight",
-            type="primary",
-            use_container_width=True,
-        )
-    if save:
-        required = (resolved_service, incident_id, incident_symptoms, root_cause, resolution, validation)
-        if not connected:
-            st.error("Hindsight is not connected.")
-        elif not all(item.strip() for item in required):
-            st.error("Complete the service, incident ID, symptoms, root cause, resolution and verification fields.")
-        elif not verified:
-            st.error("Please confirm that the root cause and resolution are verified before retaining them.")
-        else:
-            resolved_product = last.get("product", "Not specified")
-            narrative = (
-                f"Resolved production incident {incident_id} affecting {resolved_product} / {resolved_service}. "
-                f"Symptoms: {incident_symptoms}. Verified root cause: {root_cause}. "
-                f"Resolution performed: {resolution}. Recovery verification: {validation}. "
-                f"Prevention and follow-up: {prevention or 'Not documented'}."
-            )
-            try:
-                run_async(
-                    _retain_resolution,
-                    api_key,
-                    BASE_URL,
-                    BANK_ID,
-                    narrative,
-                    {
-                        "incident_id": incident_id,
-                        "product": resolved_product,
-                        "service": resolved_service,
-                        "status": "resolved",
-                        "source": "sentinel_verified_resolution",
-                    },
-                )
-                st.success(f"{incident_id} retained successfully in Hindsight.")
-                st.session_state.pop("last_investigation", None)
-                st.rerun()
-            except Exception as exc:
-                st.error(f"Resolution retention failed: {exc}")
+    st.markdown("### Incident knowledge lifecycle")
+    st.caption("Incident investigations are committed from the Investigate tab with one click.")
+    st.info(
+        "Committed investigations are stored as provisional, unverified memories. "
+        "A verified root cause and resolution can only be recorded when Sentinel receives "
+        "reliable recovery evidence from an authorised source."
+    )
+    st.markdown(
+        """
+        **Current prototype boundary**
+
+        - Commit incident: stores the incident report, Sentinel's investigation and recalled historical evidence.
+        - Verification: remains explicitly unverified; an AI hypothesis is never promoted to fact.
+        - Future automation: connect an incident-management or monitoring system to supply an authorised
+          resolution and recovery signal, then Sentinel can promote the record to verified operational knowledge.
+        """
+    )
 
 with architecture_tab:
     st.markdown("### How Sentinel combines local reasoning and Hindsight memory")
