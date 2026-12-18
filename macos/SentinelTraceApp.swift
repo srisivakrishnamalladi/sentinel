@@ -289,13 +289,129 @@ private struct MainView: View {
 
 private struct WebView: NSViewRepresentable {
     let url: URL
+
+    func makeCoordinator() -> DownloadCoordinator {
+        DownloadCoordinator()
+    }
+
     func makeNSView(context: Context) -> WKWebView {
         let view = WKWebView()
-        view.underPageBackgroundColor = NSColor(calibratedRed: 253.0/255.0, green: 249.0/255.0, blue: 244.0/255.0, alpha: 1.0)
+        view.navigationDelegate = context.coordinator
+        view.underPageBackgroundColor = NSColor(
+            calibratedRed: 253.0/255.0,
+            green: 249.0/255.0,
+            blue: 244.0/255.0,
+            alpha: 1.0
+        )
         view.load(URLRequest(url: url))
         return view
     }
+
     func updateNSView(_ view: WKWebView, context: Context) {}
+}
+
+@MainActor
+private final class DownloadCoordinator: NSObject, WKNavigationDelegate, WKDownloadDelegate {
+    // WKDownload does not retain its delegate, so keep active downloads alive here.
+    private var activeDownloads: [ObjectIdentifier: WKDownload] = [:]
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        decisionHandler(navigationAction.shouldPerformDownload ? .download : .allow)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        let response = navigationResponse.response
+        let isAttachment = (response as? HTTPURLResponse)?
+            .value(forHTTPHeaderField: "Content-Disposition")?
+            .localizedCaseInsensitiveContains("attachment") ?? false
+
+        if isAttachment || !navigationResponse.canShowMIMEType {
+            decisionHandler(.download)
+        } else {
+            decisionHandler(.allow)
+        }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        navigationAction: WKNavigationAction,
+        didBecome download: WKDownload
+    ) {
+        configure(download)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        navigationResponse: WKNavigationResponse,
+        didBecome download: WKDownload
+    ) {
+        configure(download)
+    }
+
+    private func configure(_ download: WKDownload) {
+        activeDownloads[ObjectIdentifier(download)] = download
+        download.delegate = self
+    }
+
+    func download(
+        _ download: WKDownload,
+        decideDestinationUsing response: URLResponse,
+        suggestedFilename: String,
+        completionHandler: @escaping (URL?) -> Void
+    ) {
+        let panel = NSSavePanel()
+        panel.title = "Save Sentinel Report"
+        panel.prompt = "Save"
+        panel.nameFieldStringValue = suggestedFilename
+        panel.directoryURL = FileManager.default.urls(
+            for: .downloadsDirectory,
+            in: .userDomainMask
+        ).first
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+
+        let finish: (NSApplication.ModalResponse) -> Void = { result in
+            guard result == .OK, let destination = panel.url else {
+                completionHandler(nil)
+                return
+            }
+
+            // The user has approved any overwrite prompt shown by NSSavePanel.
+            if FileManager.default.fileExists(atPath: destination.path) {
+                do {
+                    try FileManager.default.removeItem(at: destination)
+                } catch {
+                    NSAlert(error: error).runModal()
+                    completionHandler(nil)
+                    return
+                }
+            }
+            completionHandler(destination)
+        }
+
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            finish(panel.runModal())
+        }
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        activeDownloads.removeValue(forKey: ObjectIdentifier(download))
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        activeDownloads.removeValue(forKey: ObjectIdentifier(download))
+        NSAlert(error: error).runModal()
+    }
 }
 
 @MainActor
