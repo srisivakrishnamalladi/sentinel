@@ -23,6 +23,7 @@ from sentinel.software_catalog import (
     validate_product_service_selection,
 )
 from sentinel.report_generator import generate_incident_report
+from sentinel.memory import ensure_investigation_document_id
 
 load_dotenv()
 
@@ -150,6 +151,7 @@ async def _retain_investigation(
     api_key: str,
     base_url: str,
     bank_id: str,
+    document_id: str,
     narrative: str,
     metadata: dict[str, str],
 ) -> None:
@@ -164,6 +166,8 @@ async def _retain_investigation(
                 "AI analysis and historical evidence for future recall. The active incident's "
                 "root cause and resolution are NOT verified unless explicitly stated otherwise."
             ),
+            document_id=document_id,
+            update_mode="replace",
             metadata=metadata,
         )
     finally:
@@ -1522,12 +1526,16 @@ with analysis_tab:
                     "memory_status": str(investigation.get("memory_status", "unknown")),
                 }
                 try:
+                    # Keep the same ID on this session's investigation so retries
+                    # replace its Hindsight document instead of creating duplicates.
+                    document_id = ensure_investigation_document_id(investigation)
                     with st.spinner("Saving this investigation for future reference…"):
                         run_async(
                             _retain_investigation,
                             api_key,
                             BASE_URL,
                             BANK_ID,
+                            document_id,
                             narrative,
                             metadata,
                         )
