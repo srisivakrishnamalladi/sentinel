@@ -660,6 +660,273 @@ st.markdown(
       transform: translateY(-1px);
       box-shadow: 0 11px 28px rgba(91, 119, 226, .36), inset 0 1px 0 rgba(255, 255, 255, .40) !important;
     }
+
+    /* Sentinel Trace brand theme — warm cream, royal blue and charcoal. */
+    :root {
+      color-scheme: light !important;
+      --canvas: #FDF9F4;
+      --surface: #FFFCF8;
+      --surface-strong: #F7F2EB;
+      --surface-hover: #EEF2FA;
+      --text: #17191D;
+      --muted: #706B65;
+      --border: #E7E0D7;
+      --border-highlight: rgba(36, 86, 184, .20);
+      --accent: #2456B8;
+      --accent-strong: #1D489B;
+      --green: #27734F;
+      --amber: #94600F;
+      --red: #B33E36;
+      --glass-shadow: 0 14px 36px rgba(40, 35, 28, .07);
+    }
+
+    html, body, .stApp, [data-testid="stAppViewContainer"] {
+      background: #FDF9F4 !important;
+      color: #17191D !important;
+    }
+    .stApp, [data-testid="stAppViewContainer"] {
+      background:
+        radial-gradient(ellipse at 5% 0%, rgba(36, 86, 184, .045), transparent 34%),
+        linear-gradient(180deg, #FDF9F4 0%, #FAF6F0 100%) !important;
+    }
+    [data-testid="stHeader"] {
+      background: rgba(253, 249, 244, .88) !important;
+      border-bottom: 1px solid #E7E0D7 !important;
+      box-shadow: none !important;
+      backdrop-filter: blur(18px) saturate(120%);
+      -webkit-backdrop-filter: blur(18px) saturate(120%);
+    }
+    [data-testid="stSidebar"] {
+      background: #F6F1EA !important;
+      color: #17191D !important;
+      border-right: 1px solid #E7E0D7 !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    [data-testid="stSidebar"] > div {
+      background: transparent !important;
+    }
+    [data-testid="stSidebar"] *,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] p,
+    [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] li {
+      color: #292B30 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p,
+    [data-testid="stSidebar"] .stCaption {
+      color: #706B65 !important;
+    }
+    [data-testid="stSidebar"] hr,
+    hr {
+      border-color: #E7E0D7 !important;
+    }
+
+    .hero {
+      background: #F8F4EE !important;
+      border: 1px solid #E5DED4 !important;
+      box-shadow: 0 12px 30px rgba(40, 35, 28, .06) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    .hero::before { display: none !important; }
+    .eyebrow { color: #2456B8 !important; }
+    .hero h1 { color: #17191D !important; }
+    .hero p { color: #706B65 !important; }
+    .hero-mark {
+      background: #EAF0FA !important;
+      color: #2456B8 !important;
+      border: 1px solid rgba(36, 86, 184, .16) !important;
+      box-shadow: none !important;
+    }
+
+    div[data-testid="stMetric"],
+    div[data-testid="stVerticalBlockBorderWrapper"] > div {
+      background: #FFFCF8 !important;
+      border: 1px solid #E7E0D7 !important;
+      color: #17191D !important;
+      box-shadow: 0 8px 22px rgba(40, 35, 28, .045) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    div[data-testid="stMetric"] label,
+    div[data-testid="stMetric"] [data-testid="stMetricLabel"] {
+      color: #706B65 !important;
+    }
+    div[data-testid="stMetric"] [data-testid="stMetricValue"] {
+      color: #17191D !important;
+    }
+
+    .stMarkdown, .stMarkdown p, .stMarkdown li,
+    .stText, label, h1, h2, h3, h4, h5, h6, p, li,
+    [data-testid="stMarkdownContainer"] {
+      color: #292B30;
+    }
+    [data-testid="stCaptionContainer"] p,
+    .stCaption, small {
+      color: #706B65 !important;
+    }
+    .stMarkdown a {
+      color: #2456B8 !important;
+      text-decoration-color: rgba(36, 86, 184, .36) !important;
+    }
+
+    div[data-baseweb="input"] > div,
+    div[data-baseweb="select"] > div,
+    div[data-baseweb="textarea"] textarea,
+    [data-testid="stTextInput"] input,
+    [data-testid="stNumberInput"] input,
+    [data-testid="stDateInput"] input,
+    [data-testid="stTimeInput"] input,
+    [data-testid="stTextArea"] textarea {
+      background: #FFFFFF !important;
+      background-color: #FFFFFF !important;
+      color: #20242B !important;
+      -webkit-text-fill-color: #20242B !important;
+      border: 1px solid #DCD5CB !important;
+      border-radius: 11px !important;
+      box-shadow: none !important;
+      caret-color: #2456B8 !important;
+    }
+    div[data-baseweb="input"] > div:focus-within,
+    div[data-baseweb="select"] > div:focus-within,
+    div[data-baseweb="textarea"] textarea:focus,
+    [data-testid="stTextInput"] [data-baseweb="input"] > div:focus-within {
+      border-color: #2456B8 !important;
+      box-shadow: 0 0 0 3px rgba(36, 86, 184, .12) !important;
+    }
+    div[data-baseweb="input"] input::placeholder,
+    div[data-baseweb="textarea"] textarea::placeholder,
+    [data-testid="stTextInput"] input::placeholder,
+    [data-testid="stTextArea"] textarea::placeholder {
+      color: #89837B !important;
+      -webkit-text-fill-color: #89837B !important;
+      opacity: 1 !important;
+    }
+    div[data-baseweb="select"] svg { fill: #625E58 !important; }
+
+    div.stButton > button,
+    div.stFormSubmitButton > button,
+    [data-testid="stDownloadButton"] button {
+      background: #F0EBE4 !important;
+      color: #25282E !important;
+      -webkit-text-fill-color: #25282E !important;
+      border: 1px solid #DED7CD !important;
+      border-radius: 12px !important;
+      box-shadow: none !important;
+      font-weight: 620 !important;
+    }
+    div.stButton > button:hover,
+    div.stFormSubmitButton > button:hover,
+    [data-testid="stDownloadButton"] button:hover {
+      background: #E9E2D8 !important;
+      border-color: #CFC5B8 !important;
+      transform: translateY(-1px);
+      box-shadow: 0 5px 14px rgba(40, 35, 28, .07) !important;
+    }
+    div.stButton > button[kind="primary"],
+    div.stFormSubmitButton > button[kind="primary"],
+    [data-testid="stDownloadButton"] button {
+      background: #2456B8 !important;
+      color: #FFFFFF !important;
+      -webkit-text-fill-color: #FFFFFF !important;
+      border: 1px solid #2456B8 !important;
+      box-shadow: 0 5px 13px rgba(36, 86, 184, .16) !important;
+    }
+    div.stButton > button[kind="primary"] *,
+    div.stFormSubmitButton > button[kind="primary"] *,
+    [data-testid="stDownloadButton"] button * {
+      color: #FFFFFF !important;
+      -webkit-text-fill-color: #FFFFFF !important;
+    }
+    div.stButton > button[kind="primary"]:hover,
+    div.stFormSubmitButton > button[kind="primary"]:hover,
+    [data-testid="stDownloadButton"] button:hover {
+      background: #1D489B !important;
+      border-color: #1D489B !important;
+    }
+    div.stButton > button:disabled,
+    div.stFormSubmitButton > button:disabled {
+      opacity: .48 !important;
+      transform: none !important;
+    }
+
+    div[data-testid="stTabs"] [role="tablist"] {
+      background: #F5F0E9 !important;
+      border: 1px solid #E7E0D7 !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    div[data-testid="stTabs"] button[role="tab"] {
+      color: #706B65 !important;
+    }
+    div[data-testid="stTabs"] button[aria-selected="true"],
+    div[data-testid="stTabs"] button[aria-selected="true"] p {
+      color: #1D489B !important;
+      background: #E7EDF8 !important;
+      box-shadow: inset 0 -2px 0 #2456B8 !important;
+    }
+
+    [data-testid="stAlert"] {
+      background: #F1F4FA !important;
+      color: #292B30 !important;
+      border: 1px solid #DCE4F2 !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    [data-testid="stAlert"] *,
+    [data-testid="stAlert"] [data-testid="stMarkdownContainer"] {
+      background: transparent !important;
+      color: #292B30 !important;
+    }
+    [data-testid="stAlert"] svg { fill: #2456B8 !important; }
+    [data-testid="stExpander"] {
+      background: #FFFCF8 !important;
+      border: 1px solid #E7E0D7 !important;
+      border-radius: 14px !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    [data-testid="stExpander"] summary,
+    [data-testid="stExpander"] summary * {
+      color: #292B30 !important;
+    }
+    [data-baseweb="popover"], [data-baseweb="menu"], [role="listbox"] {
+      background: #FFFCF8 !important;
+      color: #292B30 !important;
+      border: 1px solid #DED7CD !important;
+      box-shadow: 0 10px 26px rgba(40, 35, 28, .10) !important;
+    }
+    [role="option"] { color: #292B30 !important; background: transparent !important; }
+    [role="option"]:hover, [role="option"][aria-selected="true"] {
+      background: #EAF0FA !important;
+      color: #1D489B !important;
+    }
+    [data-testid="stCheckbox"] label,
+    [data-testid="stRadio"] label { color: #292B30 !important; }
+    [data-testid="stCheckbox"] svg,
+    [data-testid="stRadio"] svg { color: #2456B8 !important; fill: #2456B8 !important; }
+
+    [data-testid="stCodeBlock"] pre, .stCode, pre {
+      background: #F1EEE8 !important;
+      color: #292B30 !important;
+      border: 1px solid #E2DBD1 !important;
+      border-radius: 12px !important;
+    }
+    [data-testid="stDataFrame"], [data-testid="stTable"] {
+      border: 1px solid #E7E0D7 !important;
+      border-radius: 12px !important;
+      overflow: hidden;
+    }
+    [data-testid="stProgressBar"] > div > div {
+      background: #2456B8 !important;
+    }
+    [data-testid="stSpinner"] { color: #2456B8 !important; }
+    
     </style>
     """,
     unsafe_allow_html=True,
