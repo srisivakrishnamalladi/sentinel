@@ -1093,6 +1093,15 @@ with analysis_tab:
     if investigation:
         st.divider()
         st.markdown("### Sentinel investigation")
+        novelty = investigation.get("novelty", {})
+        novelty_state = novelty.get("state", "not_assessed")
+        if novelty_state == "no_historical_matches":
+            st.info("🧭 **Novel-incident investigation path** — Hindsight returned no historical records. Sentinel continues with evidence-first reasoning; this does not prove the incident has never occurred.")
+        elif novelty_state == "memory_unavailable":
+            st.warning("⚠️ **Historical memory unavailable** — Sentinel continues from supplied evidence, but cannot assess novelty until Hindsight recall succeeds.")
+        elif novelty_state == "historical_matches_require_assessment":
+            st.info("🔎 **Historical comparison path** — Hindsight returned records. Sentinel must assess whether their failure mechanics genuinely match this incident.")
+
 
         report_incident = st.session_state.get("last_incident", {})
         try:
