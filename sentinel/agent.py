@@ -392,6 +392,13 @@ async def run_investigation_agent(
                             "content": json.dumps(tool_result, ensure_ascii=False, default=str),
                         }
                     )
+                interim_memories = list(memories_by_key.values())
+                interim_status = _memory_status(successful_searches, interim_memories)
+                interim_novelty = classify_memory_coverage(interim_status, interim_memories, successful_searches)
+                messages.append({
+                    "role": "user",
+                    "content": "Novelty handling guidance for the investigation:\n" + novel_investigation_guidance(interim_novelty),
+                })
                 continue
 
             # Some local models occasionally answer without using their tool.
@@ -404,6 +411,9 @@ async def run_investigation_agent(
                     fallback_query,
                     "Mandatory initial recall: the model responded before searching operational memory.",
                 )
+                fallback_memories = list(memories_by_key.values())
+                fallback_status = _memory_status(successful_searches, fallback_memories)
+                fallback_novelty = classify_memory_coverage(fallback_status, fallback_memories, successful_searches)
                 messages.append(
                     {
                         "role": "user",
@@ -412,6 +422,7 @@ async def run_investigation_agent(
                             "memory-search result. It is historical evidence only. State clearly if the "
                             "search failed or returned no records.\n\n"
                             + json.dumps(fallback_result, ensure_ascii=False, default=str)
+                            + "\n\n" + novel_investigation_guidance(fallback_novelty)
                         ),
                     }
                 )
@@ -454,16 +465,6 @@ async def run_investigation_agent(
             memories = list(memories_by_key.values())
             memory_status = _memory_status(successful_searches, memories)
             novelty = classify_memory_coverage(memory_status, memories, successful_searches)
-            messages.append({"role": "user", "content": "Novelty assessment instructions for the final brief:\n" + novel_investigation_guidance(novelty) + "\nRevise the incident brief now, preserving evidence boundaries."})
-            final_novelty_response = await chat_model(
-                "novelty-aware incident synthesis",
-                model=model or DEFAULT_MODEL,
-                messages=messages,
-                tools=None,
-                options={"num_ctx": NUM_CTX, "num_predict": FINAL_NUM_PREDICT, "temperature": 0.2},
-                keep_alive="15m",
-            )
-            answer = final_novelty_response.message.content or answer
             return {
                 "answer": answer,
                 "memories": memories,
