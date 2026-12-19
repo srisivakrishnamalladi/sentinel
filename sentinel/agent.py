@@ -10,6 +10,7 @@ from hindsight_client import Hindsight
 from ollama import AsyncClient
 
 from sentinel.prompts import build_recall_query
+from sentinel.novelty import classify_memory_coverage, novel_investigation_guidance
 
 DEFAULT_MODEL = "qwen3:8b"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
@@ -70,6 +71,13 @@ INVESTIGATION METHOD
 5. If a read-only repository snapshot is supplied after memory retrieval, use it only as source-code context.
    It is not proof of deployed behaviour and may not match the running revision.
 6. Produce an evidence-led brief for a human responder.
+
+NOVEL INCIDENT HANDLING
+- An empty recall is a knowledge gap, not proof of global novelty.
+- Continue investigating when no meaningful precedent is found.
+- Generate multiple distinct, testable hypotheses when evidence permits.
+- For each hypothesis, identify supporting evidence, contradicting evidence, missing evidence and read-only checks.
+- Never claim a diagnostic check was executed unless an authorised tool actually executed it.
 
 REQUIRED BRIEF
 1. Situation summary — restate only the incident facts supplied by the responder.
@@ -444,6 +452,9 @@ async def run_investigation_agent(
                 )
 
             memories = list(memories_by_key.values())
+            memory_status = _memory_status(successful_searches, memories)
+            novelty = classify_memory_coverage(memory_status, memories, successful_searches)
+            messages.append({"role": "user", "content": "Novelty assessment instructions for the final brief:\n" + novel_investigation_guidance(novelty)})
             return {
                 "answer": answer,
                 "memories": memories,
@@ -451,7 +462,8 @@ async def run_investigation_agent(
                 "trace": trace,
                 "model": model or DEFAULT_MODEL,
                 "repository_context_used": repository_context_added,
-                "memory_status": _memory_status(successful_searches, memories),
+                "memory_status": memory_status,
+                "novelty": novelty,
                 "memory_search_count": search_attempts,
                 "memory_successful_searches": successful_searches,
                 "memory_errors": memory_errors,
