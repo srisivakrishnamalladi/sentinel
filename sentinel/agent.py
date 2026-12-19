@@ -454,7 +454,16 @@ async def run_investigation_agent(
             memories = list(memories_by_key.values())
             memory_status = _memory_status(successful_searches, memories)
             novelty = classify_memory_coverage(memory_status, memories, successful_searches)
-            messages.append({"role": "user", "content": "Novelty assessment instructions for the final brief:\n" + novel_investigation_guidance(novelty)})
+            messages.append({"role": "user", "content": "Novelty assessment instructions for the final brief:\n" + novel_investigation_guidance(novelty) + "\nRevise the incident brief now, preserving evidence boundaries."})
+            final_novelty_response = await chat_model(
+                "novelty-aware incident synthesis",
+                model=model or DEFAULT_MODEL,
+                messages=messages,
+                tools=None,
+                options={"num_ctx": NUM_CTX, "num_predict": FINAL_NUM_PREDICT, "temperature": 0.2},
+                keep_alive="15m",
+            )
+            answer = final_novelty_response.message.content or answer
             return {
                 "answer": answer,
                 "memories": memories,
